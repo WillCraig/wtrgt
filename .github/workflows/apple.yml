@@ -1,0 +1,56 @@
+name: Apple
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  xcode:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: xcodebuild -version
+      - name: Test WtrgtCore
+        working-directory: WtrgtCore
+        run: swift test --parallel
+      - name: Choose an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > /tmp/devices.json
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          data = json.load(open("/tmp/devices.json"))
+          devices = []
+          for runtime, items in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for item in items:
+                  if item.get("isAvailable"):
+                      devices.append(item)
+          preferred = [item for item in devices if item.get("name") == "iPhone 17"]
+          choice = preferred[0] if preferred else (devices[0] if devices else None)
+          if choice is None:
+              sys.exit("No iPhone simulator is available.")
+          udid = choice["udid"]
+          print(f"Using {choice.get('name')} {udid}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"udid={udid}\n")
+          subprocess.run(["xcrun", "simctl", "boot", udid], check=False)
+          subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=False)
+          PY
+      - name: Grant camera
+        run: xcrun simctl privacy ${{ steps.sim.outputs.udid }} grant camera com.willcraig.wtrgt || true
+      - name: Build and test
+        run: |
+          xcodebuild \
+            -project Wtrgt.xcodeproj \
+            -scheme Wtrgt \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build test

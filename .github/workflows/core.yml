@@ -1,0 +1,24 @@
+name: Core
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  swift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.2.3"
+      - name: Test WtrgtCore
+        working-directory: WtrgtCore
+        run: swift test --parallel
+      - name: Reject a network client
+        run: |
+          if grep -RInE 'URLSession|NWConnection|import Network' Wtrgt WtrgtKit WtrgtWidgets WtrgtCore/Sources; then
+            echo "wtrgt must not ship a network client."
+            exit 1
+          fi
