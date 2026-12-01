@@ -7,6 +7,10 @@ import WtrgtKit
 /// Keeps a long read alive with a Live Activity and, when the system accepts
 /// it, a continued-processing task. A processing task is the backup if the
 /// app is killed before the video finishes. Not compiled here.
+private struct ActivityBox: @unchecked Sendable {
+    let value: Activity<ProcessingActivityAttributes>
+}
+
 @MainActor
 final class ProcessingCoordinator {
     static let shared = ProcessingCoordinator()
@@ -147,8 +151,9 @@ final class ProcessingCoordinator {
         lastActivityUpdate[id] = now
         let state = ProcessingActivityAttributes.ContentState(fraction: fraction, statusLine: line)
         guard let activity = activities[id] else { return }
+        let box = ActivityBox(value: activity)
         Task {
-            await activity.update(ActivityContent(state: state, staleDate: nil))
+            await box.value.update(ActivityContent(state: state, staleDate: nil))
         }
     }
 
@@ -165,10 +170,11 @@ final class ProcessingCoordinator {
     }
 
     private func endActivity(id: UUID, line: String) async {
-        let activity = activities.removeValue(forKey: id)
+        guard let activity = activities.removeValue(forKey: id) else { return }
         lastActivityUpdate[id] = nil
         let state = ProcessingActivityAttributes.ContentState(fraction: 1, statusLine: line)
-        await activity?.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .immediate)
+        let box = ActivityBox(value: activity)
+        await box.value.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .immediate)
     }
 
     private func registerUnfinishedHandlers() {
