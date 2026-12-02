@@ -13,6 +13,9 @@ final class LibraryJourneyTests: XCTestCase {
         XCTAssertTrue(invoice.waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Search"].tap()
+        if !app.searchFields.firstMatch.waitForExistence(timeout: 3) {
+            app.collectionViews.firstMatch.swipeDown()
+        }
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
