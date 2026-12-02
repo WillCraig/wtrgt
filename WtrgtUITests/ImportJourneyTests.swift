@@ -33,15 +33,20 @@ final class ImportJourneyTests: XCTestCase {
         if dismiss.waitForExistence(timeout: 5) {
             dismiss.tap()
         }
-        let menuReady = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND isHittable == true"),
-            object: menu
-        )
-        if XCTWaiter().wait(for: [menuReady], timeout: 5) != .completed {
+        if !waitForHittable(menu, timeout: 5) {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
             start.press(forDuration: 0.05, thenDragTo: end)
-            _ = XCTWaiter().wait(for: [menuReady], timeout: 5)
+            _ = waitForHittable(menu, timeout: 5)
         }
+    }
+
+    @MainActor
+    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND isHittable == true"),
+            object: element
+        )
+        return XCTWaiter().wait(for: [ready], timeout: timeout) == .completed
     }
 }
