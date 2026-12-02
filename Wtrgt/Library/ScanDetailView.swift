@@ -9,6 +9,7 @@ struct ScanDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     let scan: ScanRecord
+    var onDelete: (() -> Void)? = nil
     @State private var confirmDelete = false
     @State private var shareItem: ShareFile?
     @State private var player: AVPlayer?
@@ -171,6 +172,10 @@ struct ScanDetailView: View {
     }
 
     private func delete() {
+        if let onDelete {
+            onDelete()
+            return
+        }
         SpotlightIndexer.remove(scan.id)
         ScanFiles.remove(id: scan.id)
         modelContext.delete(scan)

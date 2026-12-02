@@ -52,7 +52,10 @@ struct LibraryView: View {
             .navigationTitle(mode == .browse ? "Library" : "Search")
             .navigationDestination(for: UUID.self) { id in
                 if let scan = scans.first(where: { $0.id == id }) {
-                    ScanDetailView(scan: scan)
+                    ScanDetailView(scan: scan) {
+                        path.removeAll()
+                        delete(scan)
+                    }
                 } else {
                     ContentUnavailableView(
                         "Scan unavailable",
