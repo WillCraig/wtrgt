@@ -8,11 +8,9 @@ on:
 jobs:
   swift:
     runs-on: ubuntu-latest
+    container: swift:6.2-noble
     steps:
       - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "6.2.3"
       - name: Test WtrgtCore
         working-directory: WtrgtCore
         run: swift test --parallel
