@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 public struct ScanTextFromVideoIntent: AppIntent {
     public static let title: LocalizedStringResource = "Scan Text from Video"
     public static let description = IntentDescription(
-        "Extract text from a video on this iPhone. Nothing is uploaded."
+        "Extract text from a video on this device. Nothing is uploaded."
     )
     public static let openAppWhenRun = true
 
@@ -31,7 +31,7 @@ public struct ScanTextFromVideoIntent: AppIntent {
                 try video.data.write(to: destination, options: .atomic)
             }
             WtrgtLaunch.stageVideo(at: destination)
-            return .result(dialog: "Reading that video on this iPhone.")
+            return .result(dialog: "Reading that video on this device.")
         }
         WtrgtLaunch.requestCapture()
         return .result(dialog: "Opening the camera.")

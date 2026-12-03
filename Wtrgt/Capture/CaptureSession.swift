@@ -16,6 +16,7 @@ final class CaptureSession: NSObject, @unchecked Sendable {
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
     private var observers: [NSObjectProtocol] = []
+    private weak var previewLayer: AVCaptureVideoPreviewLayer?
     private var configured = false
     private var frameCounter = 0
     private let lock = NSLock()
@@ -87,16 +88,17 @@ final class CaptureSession: NSObject, @unchecked Sendable {
     func attach(preview: AVCaptureVideoPreviewLayer) {
         preview.session = session
         preview.videoGravity = .resizeAspectFill
+        previewLayer = preview
         guard let device else { return }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
         rotationCoordinator = coordinator
         rotationObservation = coordinator.observe(
             \.videoRotationAngleForHorizonLevelPreview,
             options: [.initial, .new]
-        ) { [weak preview] coordinator, _ in
+        ) { [weak self] coordinator, _ in
             let angle = coordinator.videoRotationAngleForHorizonLevelPreview
             DispatchQueue.main.async {
-                guard let connection = preview?.connection,
+                guard let connection = self?.previewLayer?.connection,
                       connection.isVideoRotationAngleSupported(angle) else { return }
                 connection.videoRotationAngle = angle
             }
@@ -167,28 +169,30 @@ final class CaptureSession: NSObject, @unchecked Sendable {
         observers.append(center.addObserver(
             forName: AVCaptureSession.wasInterruptedNotification,
             object: session,
-            queue: sessionQueue
+            queue: nil
         ) { [weak self] _ in
-            self?.emitFailure("The camera was interrupted.")
+            self?.sessionQueue.async { self?.emitFailure("The camera was interrupted.") }
         })
         observers.append(center.addObserver(
             forName: AVCaptureSession.interruptionEndedNotification,
             object: session,
-            queue: sessionQueue
+            queue: nil
         ) { [weak self] _ in
-            self?.logger.info("Capture interruption ended")
+            self?.sessionQueue.async { self?.logger.info("Capture interruption ended") }
         })
         observers.append(center.addObserver(
             forName: AVCaptureSession.runtimeErrorNotification,
             object: session,
-            queue: sessionQueue
+            queue: nil
         ) { [weak self] notification in
-            guard let self else { return }
-            let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
-            if error?.code == .mediaServicesWereReset {
-                self.session.startRunning()
-            } else {
-                self.emitFailure("The camera stopped unexpectedly.")
+            self?.sessionQueue.async {
+                guard let self else { return }
+                let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+                if error?.code == .mediaServicesWereReset {
+                    self.session.startRunning()
+                } else {
+                    self.emitFailure("The camera stopped unexpectedly.")
+                }
             }
         })
     }
