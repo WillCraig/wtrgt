@@ -26,7 +26,9 @@ struct RootTabView: View {
             if persistenceFailed {
                 Text("Scans will not be kept after you leave wtrgt. The on-device store could not be opened.")
                     .font(.footnote)
+                    .multilineTextAlignment(.center)
                     .padding(12)
+                    .frame(maxWidth: 520)
                     .glassEffect(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding()
             }

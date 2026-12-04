@@ -1,5 +1,6 @@
 import FoundationModels
 import SwiftUI
+import WtrgtKit
 
 struct ModelStudioView: View {
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +21,7 @@ struct ModelStudioView: View {
                         LabeledContent("Context", value: "\(contextSize) tokens")
                     }
                 } footer: {
-                    Text("Cleanup stays on this iPhone. Recognition still works without Apple Intelligence. The system may download the model once. wtrgt does not send pages anywhere.")
+                    Text("Cleanup stays on this device. Recognition still works without Apple Intelligence. The system may download the model once. wtrgt does not send pages anywhere.")
                 }
 
                 Section("On-device writing") {
@@ -30,26 +31,42 @@ struct ModelStudioView: View {
                 .disabled(!phase.canPrepare)
 
                 if !languages.isEmpty {
-                    Section("Languages on this iPhone") {
-                        ForEach(languages, id: \.self) { language in
-                            Text(language)
+                    Section("Languages on this device") {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 72), spacing: 8)],
+                            alignment: .leading,
+                            spacing: 8
+                        ) {
+                            ForEach(languages, id: \.self) { language in
+                                Text(language)
+                                    .font(.subheadline.monospaced())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity)
+                                    .background(Color.secondary.opacity(0.15), in: Capsule())
+                            }
                         }
+                        .padding(.vertical, 4)
                     }
                 }
             }
+            .accessibilityIdentifier(A11y.modelStudio)
             .navigationTitle("On-device model")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                        .accessibilityIdentifier(A11y.modelDone)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Prepare") { prepare() }
                         .disabled(!phase.canPrepare)
+                        .accessibilityIdentifier(A11y.modelPrepare)
                 }
             }
             .task { refresh() }
         }
+        .presentationSizing(.form)
     }
 
     private func refresh() {
@@ -113,7 +130,7 @@ enum ModelPhase: Equatable {
         case .intelligenceOff:
             return "Apple Intelligence is off"
         case .notEligible:
-            return "Not available on this iPhone"
+            return "Not available on this device"
         case .unknown:
             return "Unavailable"
         }
