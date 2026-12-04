@@ -412,3 +412,96 @@ struct BackgroundTaskPolicyTests {
         #expect(completed?.fraction == 1)
     }
 }
+
+@Suite("Temporary recording cleanup")
+struct TemporaryRecordingCleanupTests {
+    @Test func removesManagedTempVideoAndLeavesExternalFilesIntact() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-cleanup-test-\(UUID().uuidString)", isDirectory: true)
+        let fakeTemp = root.appendingPathComponent("tmp", isDirectory: true)
+        let fakeAppSupport = root.appendingPathComponent("Scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeTemp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fakeAppSupport, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let tempRecording = fakeTemp.appendingPathComponent("wtrgt-1234.mov")
+        let durableCopy = fakeAppSupport.appendingPathComponent("wtrgt-1234.mov")
+        let unrelated = fakeTemp.appendingPathComponent("other.mov")
+        try Data("a".utf8).write(to: tempRecording)
+        try Data("b".utf8).write(to: durableCopy)
+        try Data("c".utf8).write(to: unrelated)
+
+        TemporaryRecordingCleanup.removeIfManagedVideo(tempRecording, temporaryDirectory: fakeTemp)
+        TemporaryRecordingCleanup.removeIfManagedVideo(durableCopy, temporaryDirectory: fakeTemp)
+        TemporaryRecordingCleanup.removeIfManagedVideo(unrelated, temporaryDirectory: fakeTemp)
+
+        #expect(!FileManager.default.fileExists(atPath: tempRecording.path))
+        #expect(FileManager.default.fileExists(atPath: durableCopy.path))
+        #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
+    @Test func sweepDeletesOrphanedRecordingsWhilePreservingPendingImport() throws {
+        let fakeTemp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-sweep-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeTemp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: fakeTemp) }
+
+        let orphanedCamera = fakeTemp.appendingPathComponent("wtrgt-camera.mov")
+        let orphanedFile = fakeTemp.appendingPathComponent("wtrgt-file-abc.mov")
+        let orphanedPhoto = fakeTemp.appendingPathComponent("wtrgt-photo-def.mov")
+        let pendingShortcut = fakeTemp.appendingPathComponent("wtrgt-import-pending.mov")
+        let unrelated = fakeTemp.appendingPathComponent("notes.txt")
+        for url in [orphanedCamera, orphanedFile, orphanedPhoto, pendingShortcut, unrelated] {
+            try Data("x".utf8).write(to: url)
+        }
+
+        let removed = TemporaryRecordingCleanup.sweepOrphanedRecordings(
+            in: fakeTemp,
+            preserving: [pendingShortcut]
+        )
+
+        #expect(removed == 3)
+        #expect(!FileManager.default.fileExists(atPath: orphanedCamera.path))
+        #expect(!FileManager.default.fileExists(atPath: orphanedFile.path))
+        #expect(!FileManager.default.fileExists(atPath: orphanedPhoto.path))
+        #expect(FileManager.default.fileExists(atPath: pendingShortcut.path))
+        #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
+    @Test func removesTemporaryExportsOnlyInsideTempDirectory() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-export-cleanup-\(UUID().uuidString)", isDirectory: true)
+        let fakeTemp = root.appendingPathComponent("tmp", isDirectory: true)
+        let outside = root.appendingPathComponent("Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeTemp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let tempPDF = fakeTemp.appendingPathComponent("invoice.pdf")
+        let outsidePDF = outside.appendingPathComponent("invoice.pdf")
+        try Data("pdf".utf8).write(to: tempPDF)
+        try Data("pdf".utf8).write(to: outsidePDF)
+
+        TemporaryRecordingCleanup.removeTemporaryExport(tempPDF, temporaryDirectory: fakeTemp)
+        TemporaryRecordingCleanup.removeTemporaryExport(outsidePDF, temporaryDirectory: fakeTemp)
+
+        #expect(!FileManager.default.fileExists(atPath: tempPDF.path))
+        #expect(FileManager.default.fileExists(atPath: outsidePDF.path))
+    }
+
+    @Test func resolvesSymlinkedTempDirectoryPaths() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-symlink-cleanup-\(UUID().uuidString)", isDirectory: true)
+        let realTemp = root.appendingPathComponent("private-tmp", isDirectory: true)
+        let symlinkTemp = root.appendingPathComponent("var-tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: realTemp, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: symlinkTemp, withDestinationURL: realTemp)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let viaReal = realTemp.appendingPathComponent("wtrgt-symlink.mov")
+        try Data("video".utf8).write(to: viaReal)
+
+        TemporaryRecordingCleanup.removeIfManagedVideo(viaReal, temporaryDirectory: symlinkTemp)
+        #expect(!FileManager.default.fileExists(atPath: viaReal.path))
+    }
+}
