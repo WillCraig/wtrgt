@@ -2,6 +2,7 @@ import ActivityKit
 import BackgroundTasks
 import Foundation
 import SwiftData
+import WtrgtCore
 import WtrgtKit
 
 /// Keeps a long read alive with a Live Activity and, when the system accepts
@@ -29,6 +30,10 @@ final class ProcessingCoordinator {
         self.container = container
         registerFinishIfNeeded()
         registerUnfinishedHandlers()
+        let preserved = WtrgtLaunch.peekPendingVideo().map { Set([$0]) } ?? []
+        Task.detached(priority: .utility) {
+            TemporaryRecordingCleanup.sweepOrphanedRecordings(preserving: preserved)
+        }
         Task { await resumeUnfinished() }
     }
 
@@ -47,7 +52,8 @@ final class ProcessingCoordinator {
         Task {
             do {
                 _ = try await Task.detached {
-                    try ScanFiles.copyVideo(from: url, id: id)
+                    defer { TemporaryRecordingCleanup.removeIfManagedVideo(url) }
+                    return try ScanFiles.copyVideo(from: url, id: id)
                 }.value
                 record.videoFileName = "video.mov"
                 try? context.save()

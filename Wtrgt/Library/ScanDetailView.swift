@@ -12,6 +12,7 @@ struct ScanDetailView: View {
     var onDelete: (() -> Void)? = nil
     @State private var confirmDelete = false
     @State private var shareItem: ShareFile?
+    @State private var pendingCleanupExportURL: URL?
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -90,7 +91,7 @@ struct ScanDetailView: View {
         } message: {
             Text("The video and extracted text are removed from this iPhone.")
         }
-        .sheet(item: $shareItem) { item in
+        .sheet(item: $shareItem, onDismiss: cleanupShareFile) { item in
             ActivityShare(items: [item.url])
         }
         .onAppear {
@@ -164,11 +165,19 @@ struct ScanDetailView: View {
         let name = DocumentExporter.suggestedFileName(scan.title, format: format, scannedAt: scan.createdAt)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do {
+            cleanupShareFile()
             try data.write(to: url, options: .atomic)
+            pendingCleanupExportURL = url
             shareItem = ShareFile(url: url)
         } catch {
             UIAccessibility.post(notification: .announcement, argument: "Could not export the scan.")
         }
+    }
+
+    private func cleanupShareFile() {
+        guard let url = pendingCleanupExportURL else { return }
+        pendingCleanupExportURL = nil
+        TemporaryRecordingCleanup.removeTemporaryExport(url)
     }
 
     private func delete() {
