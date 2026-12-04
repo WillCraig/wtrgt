@@ -5,7 +5,6 @@ import WtrgtKit
 struct RootTabView: View {
     @Environment(LaunchRouter.self) private var router
     @Environment(\.modelContext) private var modelContext
-    var persistenceFailed: Bool
 
     var body: some View {
         @Bindable var router = router
@@ -20,15 +19,6 @@ struct RootTabView: View {
 
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 LibraryView(mode: .search)
-            }
-        }
-        .overlay(alignment: .top) {
-            if persistenceFailed {
-                Text("Scans will not be kept after you leave wtrgt. The on-device store could not be opened.")
-                    .font(.footnote)
-                    .padding(12)
-                    .glassEffect(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding()
             }
         }
         .task {

@@ -22,6 +22,9 @@ public enum A11y {
     public static let deleteScan = "scan.delete"
     public static let copyText = "scan.copy"
     public static let exportMenu = "scan.export"
+    public static let persistenceRecovery = "persistence.recovery"
+    public static let persistenceRetry = "persistence.retry"
+    public static let persistenceReset = "persistence.reset"
 }
 
 /// Fixed library rows created only when UI tests pass `--wtrgt-seed-library`.
