@@ -15,6 +15,18 @@ func tapTab(
         tabBarButton.tap()
         return
     }
+    // On iOS 26 compact Tab(role: .search), the tab bar collapses to a single
+    // button (value == "Collapsed") beside the search field; tap it to expand.
+    let collapsedTabBarButton = app.tabBars.buttons.matching(
+        NSPredicate(format: "value == %@", "Collapsed")
+    ).firstMatch
+    if collapsedTabBarButton.exists {
+        collapsedTabBarButton.tap()
+        if tabBarButton.waitForExistence(timeout: timeout) {
+            tabBarButton.tap()
+            return
+        }
+    }
     let fallbackButton = app.buttons[title].firstMatch
     XCTAssertTrue(
         fallbackButton.waitForExistence(timeout: timeout),
