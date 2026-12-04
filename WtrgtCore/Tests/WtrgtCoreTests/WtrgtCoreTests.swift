@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(PDFKit)
+import PDFKit
+#endif
 import Testing
 @testable import WtrgtCore
 
@@ -299,8 +302,38 @@ struct ExportTests {
         #expect(ExportFormat.plainText.contentTypeIdentifier == "public.plain-text")
     }
 
-    @Test func pdfIsAReadableDocument() {
+    @Test func pdfIsAReadableDocument() throws {
         let data = DocumentExporter.export(request, as: .pdf)
+        let raw = String(decoding: data, as: UTF8.self)
+        #expect(raw.hasPrefix("%PDF-1."))
+        #expect(raw.contains("%%EOF"))
+        #if canImport(PDFKit)
+        let pdf = try #require(PDFDocument(data: data))
+        #expect(pdf.pageCount >= 1)
+        let text = pdf.string ?? ""
+        #expect(text.contains("Cost (USD)"))
+        #expect(text.contains("Total 40"))
+        #else
+        #expect(raw.contains("(Cost \\(USD\\))"))
+        #expect(raw.contains("(Total 40)"))
+        let marker = "startxref\n"
+        let markerRange = raw.range(of: marker)
+        #expect(markerRange != nil)
+        if let markerRange {
+            let offsetLine = raw[markerRange.upperBound...].prefix { $0 != "\n" }
+            let offset = Int(offsetLine) ?? -1
+            let xref = String(decoding: data.dropFirst(offset).prefix(4), as: UTF8.self)
+            #expect(xref == "xref")
+        }
+        #endif
+    }
+
+    @Test func pureSwiftPDFHasValidXrefAndContent() {
+        let data = PDFWriter.makePureSwift(
+            title: "Quarterly Invoice",
+            meta: "Meta",
+            body: "Cost (USD)\nTotal 40"
+        )
         let raw = String(decoding: data, as: UTF8.self)
         #expect(raw.hasPrefix("%PDF-1.4\n"))
         #expect(raw.contains("%%EOF"))
@@ -317,15 +350,61 @@ struct ExportTests {
         }
     }
 
-    @Test func pdfKeepsLatin1AccentsAsWinAnsiBytes() {
+    @Test func pdfKeepsLatin1AndWinAnsiExtendedBytes() {
         let literal = PDFWriter.pdfLiteral("Café")
         #expect(literal.first == 0x28)
         #expect(literal.contains(0xE9))
         #expect(!literal.contains(0x3F))
+
+        let decomposed = PDFWriter.pdfLiteral("Cafe\u{0301}")
+        #expect(decomposed.contains(0xE9))
+        #expect(!decomposed.contains(0x3F))
+
+        let extended = PDFWriter.pdfLiteral("€100 ™ Œ š")
+        #expect(extended.contains(0x80))
+        #expect(extended.contains(0x99))
+        #expect(extended.contains(0x8C))
+        #expect(extended.contains(0x9A))
+        #expect(!extended.contains(0x3F))
     }
 
-    @Test func pdfSplitsLongTextAcrossPages() {
-        let lines = (1...120).map { "Line \($0) of the scanned document stays intact" }
+    @Test func pdfDoesNotMapNonWinAnsiCharactersToQuestionMarks() throws {
+        let unicodeBody = "Café €100 — 日本語 · Привет · α+β=γ · łódź · → ✓"
+        let unicodeRequest = ExportRequest(
+            title: "日本語 Invoice",
+            scannedAt: scannedAt,
+            body: unicodeBody,
+            averageConfidence: 0.95,
+            source: "Camera"
+        )
+        let exported = DocumentExporter.export(unicodeRequest, as: .pdf)
+        #if canImport(PDFKit)
+        let pdf = try #require(PDFDocument(data: exported))
+        let text = pdf.string ?? ""
+        #expect(text.contains("日本語"))
+        #expect(text.contains("Привет"))
+        #expect(text.contains("α+β=γ"))
+        #expect(text.contains("łódź"))
+        #expect(text.contains("€100"))
+        #expect(!text.contains("?"))
+        #endif
+
+        let pure = PDFWriter.makePureSwift(
+            title: "日本語 Invoice",
+            meta: "Meta",
+            body: unicodeBody
+        )
+        let pureRaw = String(decoding: pure, as: UTF8.self)
+        let expectedTitleHex = String(decoding: PDFWriter.utf16BEHex("日本語 Invoice"), as: UTF8.self)
+        let expectedBodyHex = String(decoding: PDFWriter.utf16BEHex(unicodeBody), as: UTF8.self)
+        #expect(pureRaw.contains("/Title \(expectedTitleHex)"))
+        #expect(pureRaw.contains("/ActualText \(expectedBodyHex)"))
+        #expect(!PDFWriter.pdfLiteral(unicodeBody).contains(0x3F))
+        #expect(PDFWriter.pdfLiteral("Is it ready?").contains(0x3F))
+    }
+
+    @Test func pdfSplitsLongTextAcrossPagesWithoutTruncatingPast39Pages() throws {
+        let lines = (1...2500).map { "Line \($0) of the scanned document stays intact" }
         let long = ExportRequest(
             title: "Notes",
             scannedAt: scannedAt,
@@ -333,11 +412,27 @@ struct ExportTests {
             averageConfidence: 0.5,
             source: "Files"
         )
-        let raw = String(decoding: DocumentExporter.export(long, as: .pdf), as: UTF8.self)
-        let pages = raw.components(separatedBy: "/Type /Page /Parent").count - 1
-        #expect(pages >= 2)
-        #expect(raw.contains("(Line 1 of the scanned document stays intact)"))
-        #expect(raw.contains("(Line 120 of the scanned document stays intact)"))
+        let exported = DocumentExporter.export(long, as: .pdf)
+        #if canImport(PDFKit)
+        let pdf = try #require(PDFDocument(data: exported))
+        #expect(pdf.pageCount > 40)
+        let text = pdf.string ?? ""
+        #expect(text.contains("Line 1 of the scanned document stays intact"))
+        #expect(text.contains("Line 2500 of the scanned document stays intact"))
+        #expect(!text.contains("[truncated]"))
+        #endif
+
+        let pure = PDFWriter.makePureSwift(
+            title: "Notes",
+            meta: "Meta",
+            body: lines.joined(separator: "\n")
+        )
+        let pureRaw = String(decoding: pure, as: UTF8.self)
+        let purePages = pureRaw.components(separatedBy: "/Type /Page /Parent").count - 1
+        #expect(purePages > 40)
+        #expect(pureRaw.contains("(Line 1 of the scanned document stays intact)"))
+        #expect(pureRaw.contains("(Line 2500 of the scanned document stays intact)"))
+        #expect(!pureRaw.contains("[truncated]"))
     }
 
     @Test func emptyBodyStillProducesADocument() {
@@ -349,7 +444,7 @@ struct ExportTests {
             source: "Photos"
         )
         let data = DocumentExporter.export(empty, as: .pdf)
-        #expect(String(decoding: data, as: UTF8.self).hasPrefix("%PDF-1.4"))
+        #expect(String(decoding: data, as: UTF8.self).hasPrefix("%PDF-1."))
         let plain = DocumentExporter.export(empty, as: .plainText)
         #expect(String(decoding: plain, as: UTF8.self).contains("confidence 0%"))
     }
