@@ -1,7 +1,8 @@
 # Roadmap
 
-Version 1.0, in TestFlight. iPhone only, iOS 26 or later, no Mac app. Recognition,
-cleanup, and storage stay on the device.
+Version 1.0, in development. iPhone only, iOS 26 or later, no Mac app. No App Store or
+TestFlight release is set up in this repository. Recognition, cleanup, and storage stay
+on the device.
 
 ## Done
 
@@ -14,7 +15,7 @@ cleanup, and storage stay on the device.
 - Library with search over title, body, and summary; copy; export to text, Markdown, and PDF
 - Spotlight indexing, Live Activity with Dynamic Island, Shortcuts, and a Control Center control
 - Privacy manifest, no network client (CI fails the build if one appears), no microphone permission
-- Shipped in this cycle: iOS 27 archive and Siri-text fix ([#3](https://github.com/WillCraig/wtrgt/pull/3)), README overhaul ([#4](https://github.com/WillCraig/wtrgt/pull/4)), first TestFlight build
+- Shipped in this cycle: the iOS 27 archive and Siri-text fix ([#3](https://github.com/WillCraig/wtrgt/pull/3)) and the README overhaul ([#4](https://github.com/WillCraig/wtrgt/pull/4)). A first TestFlight upload was built from the same patch set, but there is no release set up in this repository.
 
 ## Next
 
@@ -35,8 +36,8 @@ Ranked. Each line is the reason to do it, not a spec.
 
 - PDF export stops at 39 pages, 4,000 lines, and Latin-1 text; WinAnsi has no glyph for most non-Latin scripts.
 - Recognition runs with English models only, so non-English pages are read badly rather than refused.
-- A read cannot be cancelled, and deleting a scan while it is reading does not stop the read.
-- The library store has no explicit schema version, and a store that fails to open falls back to an in-memory one.
+- A read cannot be cancelled, and deleting a scan while it is reading does not stop the read ([#12](https://github.com/WillCraig/wtrgt/issues/12)).
+- The library store has no explicit schema version, and a store that fails to open falls back to an in-memory one. A fix is open in [#10](https://github.com/WillCraig/wtrgt/pull/10).
 
 ## Not doing
 
