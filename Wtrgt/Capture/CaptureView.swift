@@ -29,7 +29,6 @@ struct CaptureView: View {
         }
         .task { await model.activate() }
         .onDisappear { model.pauseIfIdle() }
-        .preferredColorScheme(.dark)
     }
 
     private var camera: some View {

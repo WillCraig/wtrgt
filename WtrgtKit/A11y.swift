@@ -35,6 +35,11 @@ public enum UITestFixtures {
     public static let seedArgument = "--wtrgt-seed-library"
     public static let compactSizeClassArgument = "--wtrgt-size-class-compact"
     public static let regularSizeClassArgument = "--wtrgt-size-class-regular"
+    public static let seedVideoArgument = "--wtrgt-seed-video"
+    public static let videoID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+    public static let videoTitle = "Warehouse walkthrough"
+    public static let videoSummary = "Shelf labels from aisles 4 through 9, with two damaged pallets flagged near the loading dock."
+    public static let videoBody = "AISLE 4 / BAY 12\nBolts M8 x 40, qty 3 cartons\nAISLE 5 / BAY 3\nHydraulic fittings, qty 12\nDAMAGED: Pallet 7731, Pallet 7732\nAISLE 9 / BAY 1\nReturn to supplier before Friday"
     public static let invoiceID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
     public static let notesID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
     public static let invoiceTitle = "Quarterly invoice"

@@ -107,6 +107,34 @@ final class AdaptiveLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testScanDetailWithVideoAndSummaryLayoutDoesNotClip() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+
+        let app = XCUIApplication()
+        app.launchArguments = [UITestFixtures.seedArgument, UITestFixtures.seedVideoArgument]
+        app.launch()
+
+        for (orientation, context) in [
+            (UIDeviceOrientation.portrait, "Portrait"),
+            (UIDeviceOrientation.landscapeLeft, "Landscape"),
+        ] {
+            rotateAndWait(to: orientation, in: app)
+            tapTab("Library", in: app)
+            let row = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.videoID)].firstMatch
+            assertWithinWindow(row, in: app, label: "\(context) video scan row")
+            row.tap()
+
+            let video = app.descendants(matching: .any)["Recorded video"].firstMatch
+            let text = app.descendants(matching: .any)[A11y.scanDetailText].firstMatch
+            assertWithinWindow(video, in: app, label: "\(context) recorded video", timeout: 10)
+            assertWithinWindow(text, in: app, label: "\(context) video scan text", timeout: 10)
+            assertScanDetailDoesNotClip(in: app, context: "\(context) video")
+            assertNoOverlap(video, text, label: "\(context) video and text")
+        }
+    }
+
+    @MainActor
     private func assertKeyScreensInCurrentOrientation(in app: XCUIApplication, context: String) {
         let invoice = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.invoiceID)].firstMatch
         let modelButton = app.buttons[A11y.modelButton].firstMatch

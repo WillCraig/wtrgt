@@ -22,6 +22,8 @@ struct RootTabView: View {
                 LibraryView(mode: .search)
             }
         }
+        // Scoped to the Capture tab: a preferredColorScheme set inside the tab leaks to every tab once visited.
+        .preferredColorScheme(router.tab == .capture ? .dark : nil)
         .overlay(alignment: .top) {
             if persistenceFailed {
                 Text("Scans will not be kept after you leave wtrgt. The on-device store could not be opened.")
