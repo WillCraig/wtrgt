@@ -31,6 +31,13 @@ public enum WtrgtLaunch {
         return true
     }
 
+    public static func peekPendingVideo() -> URL? {
+        guard let path = UserDefaults.standard.string(forKey: pendingVideoPathKey) else {
+            return nil
+        }
+        return URL(fileURLWithPath: path)
+    }
+
     public static func consumePendingVideo() -> URL? {
         guard let path = UserDefaults.standard.string(forKey: pendingVideoPathKey) else {
             return nil
