@@ -6,7 +6,7 @@ final class ImportJourneyTests: XCTestCase {
     func testPhotosAndFilesImportersOpen() {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["Library"].tap()
+        tapTab("Library", in: app)
 
         let menu = app.buttons[A11y.importMenu].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))

@@ -32,9 +32,9 @@
 	<key>MinimumOSVersion</key>
 	<string>26.0</string>
 	<key>NSCameraUsageDescription</key>
-	<string>wtrgt uses the camera to record a page and read the text on this iPhone.</string>
+	<string>wtrgt uses the camera to record a page and read the text on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>wtrgt reads videos you choose so it can extract the text on this iPhone.</string>
+	<string>wtrgt reads videos you choose so it can extract the text on this device.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
@@ -43,11 +43,18 @@
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<key>UIRequiresFullScreen</key>
-	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>
