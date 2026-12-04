@@ -1,10 +1,23 @@
 import Foundation
+#if canImport(CoreGraphics) && canImport(CoreText)
+import CoreGraphics
+import CoreText
+#endif
 
 enum PDFWriter {
     static func make(title: String, meta: String, body: String) -> Data {
+        #if canImport(CoreGraphics) && canImport(CoreText)
+        if let rendered = renderCoreText(title: title, meta: meta, body: body) {
+            return rendered
+        }
+        #endif
+        return makePureSwift(title: title, meta: meta, body: body)
+    }
+
+    static func makePureSwift(title: String, meta: String, body: String) -> Data {
         let wrappedBody = wrap(body, columns: 85)
         let pages = paginate(title: title, meta: meta, body: wrappedBody)
-        return render(pages)
+        return render(pages, title: title.isEmpty ? "wtrgt" : title)
     }
 
     private struct StyledLine {
@@ -16,6 +29,124 @@ enum PDFWriter {
     private static let pageWidth = 612.0
     private static let pageHeight = 792.0
     private static let margin = 54.0
+
+    #if canImport(CoreGraphics) && canImport(CoreText)
+    private static func renderCoreText(title: String, meta: String, body: String) -> Data? {
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data as CFMutableData) else { return nil }
+
+        let resolvedTitle = title.isEmpty ? "wtrgt" : title
+        var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+        let info: CFDictionary = [
+            kCGPDFContextTitle: resolvedTitle as CFString,
+            kCGPDFContextCreator: "wtrgt" as CFString,
+        ] as CFDictionary
+        guard let context = CGContext(consumer: consumer, mediaBox: &mediaBox, info) else {
+            return nil
+        }
+
+        let document = buildAttributedDocument(title: resolvedTitle, meta: meta, body: body)
+        let framesetter = CTFramesetterCreateWithAttributedString(document as CFAttributedString)
+        let textRect = CGRect(
+            x: margin,
+            y: margin,
+            width: pageWidth - margin * 2,
+            height: pageHeight - margin * 2
+        )
+        let framePath = CGPath(rect: textRect, transform: nil)
+        let totalLength = document.length
+        var location = 0
+
+        repeat {
+            context.beginPDFPage(nil)
+            context.textMatrix = .identity
+            let frame = CTFramesetterCreateFrame(
+                framesetter,
+                CFRange(location: location, length: 0),
+                framePath,
+                nil
+            )
+            CTFrameDraw(frame, context)
+            context.endPDFPage()
+
+            let visible = CTFrameGetVisibleStringRange(frame)
+            guard visible.length > 0 else { break }
+            location += visible.length
+        } while location < totalLength
+
+        context.closePDF()
+        return data as Data
+    }
+
+    private static func buildAttributedDocument(
+        title: String,
+        meta: String,
+        body: String
+    ) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        let titleFont = CTFontCreateWithName("Helvetica-Bold" as CFString, 18, nil)
+        let metaFont = CTFontCreateWithName("Helvetica" as CFString, 10, nil)
+        let bodyFont = CTFontCreateWithName("Helvetica" as CFString, 11, nil)
+        let textColor = CGColor(gray: 0, alpha: 1)
+        let metaColor = CGColor(gray: 0.35, alpha: 1)
+
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): titleFont,
+            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): textColor,
+            NSAttributedString.Key(rawValue: kCTParagraphStyleAttributeName as String): paragraphStyle(
+                lineSpacing: 4,
+                spacingAfter: 6
+            ),
+        ]
+        let metaAttrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): metaFont,
+            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): metaColor,
+            NSAttributedString.Key(rawValue: kCTParagraphStyleAttributeName as String): paragraphStyle(
+                lineSpacing: 3,
+                spacingAfter: 12
+            ),
+        ]
+        let bodyAttrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(rawValue: kCTFontAttributeName as String): bodyFont,
+            NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): textColor,
+            NSAttributedString.Key(rawValue: kCTParagraphStyleAttributeName as String): paragraphStyle(
+                lineSpacing: 3,
+                spacingAfter: 0
+            ),
+        ]
+
+        result.append(NSAttributedString(string: "\(title)\n", attributes: titleAttrs))
+        if !meta.isEmpty {
+            result.append(NSAttributedString(string: "\(meta)\n", attributes: metaAttrs))
+        }
+        if !body.isEmpty {
+            result.append(NSAttributedString(string: body, attributes: bodyAttrs))
+        }
+        return result
+    }
+
+    private static func paragraphStyle(lineSpacing: CGFloat, spacingAfter: CGFloat) -> CTParagraphStyle {
+        var lineSpacingValue = lineSpacing
+        var spacingAfterValue = spacingAfter
+        return withUnsafePointer(to: &lineSpacingValue) { linePtr in
+            withUnsafePointer(to: &spacingAfterValue) { afterPtr in
+                let settings = [
+                    CTParagraphStyleSetting(
+                        spec: .lineSpacingAdjustment,
+                        valueSize: MemoryLayout<CGFloat>.size,
+                        value: linePtr
+                    ),
+                    CTParagraphStyleSetting(
+                        spec: .paragraphSpacing,
+                        valueSize: MemoryLayout<CGFloat>.size,
+                        value: afterPtr
+                    ),
+                ]
+                return CTParagraphStyleCreate(settings, settings.count)
+            }
+        }
+    }
+    #endif
 
     private static func paginate(title: String, meta: String, body: [String]) -> [[StyledLine]] {
         var pages: [[StyledLine]] = []
@@ -42,15 +173,8 @@ enum PDFWriter {
         }
         add(StyledLine(text: meta, fontSize: 10, leading: 18))
         add(StyledLine(text: "", fontSize: 11, leading: 10))
-        var written = 0
         for line in body {
-            if pages.count >= 39 && current.count > 40 {
-                add(StyledLine(text: "[truncated]", fontSize: 11, leading: 14))
-                break
-            }
             add(StyledLine(text: line, fontSize: 11, leading: 14))
-            written += 1
-            if written > 4000 { break }
         }
         if current.isEmpty && pages.isEmpty {
             current.append(StyledLine(text: title.isEmpty ? "wtrgt" : title, fontSize: 18, leading: 24))
@@ -87,7 +211,7 @@ enum PDFWriter {
         return lines
     }
 
-    private static func render(_ pages: [[StyledLine]]) -> Data {
+    private static func render(_ pages: [[StyledLine]], title: String) -> Data {
         var data = Data()
         func append(_ string: String) {
             data.append(Data(string.utf8))
@@ -126,7 +250,13 @@ enum PDFWriter {
         endObject()
 
         beginObject(infoObject)
-        append("<< /Title \(pdfString("wtrgt")) /Producer \(pdfString("wtrgt")) /Creator \(pdfString("wtrgt")) >>\n")
+        append("<< /Title ")
+        data.append(pdfTextString(title))
+        append(" /Producer ")
+        data.append(pdfTextString("wtrgt"))
+        append(" /Creator ")
+        data.append(pdfTextString("wtrgt"))
+        append(" >>\n")
         endObject()
 
         for index in 0..<pageCount {
@@ -169,8 +299,16 @@ enum PDFWriter {
                 currentSize = line.fontSize
             }
             commands.append(Data("1 0 0 1 \(int(margin)) \(int(cursorY)) Tm\n".utf8))
-            commands.append(pdfLiteral(line.text))
-            commands.append(Data(" Tj\n".utf8))
+            if isPureWinAnsi(line.text) {
+                commands.append(pdfLiteral(line.text))
+                commands.append(Data(" Tj\n".utf8))
+            } else {
+                commands.append(Data("/Span << /ActualText ".utf8))
+                commands.append(utf16BEHex(line.text))
+                commands.append(Data(" >> BDC\n".utf8))
+                commands.append(pdfLiteral(line.text))
+                commands.append(Data(" Tj\nEMC\n".utf8))
+            }
         }
         commands.append(Data("ET".utf8))
         return commands
@@ -180,52 +318,156 @@ enum PDFWriter {
         String(Int(value.rounded()))
     }
 
-    /// Parenthesized WinAnsi literal. Latin-1 letters pass through; anything else becomes `?`.
+    /// Parenthesized WinAnsi literal. NFC-normalizes first and uses WinAnsi/decomposed fallbacks
+    /// instead of mapping non-WinAnsi characters to `?`.
     static func pdfLiteral(_ text: String) -> Data {
+        let normalized = text.precomposedStringWithCanonicalMapping
         var bytes: [UInt8] = [0x28]
-        for character in text {
-            let encoded = winAnsi(character)
-            switch encoded {
-            case 0x5C, 0x28, 0x29:
-                bytes.append(0x5C)
-                bytes.append(encoded)
-            case 0x0A:
-                bytes.append(contentsOf: [0x5C, 0x6E])
-            case 0x0D:
-                bytes.append(contentsOf: [0x5C, 0x72])
-            default:
-                if encoded < 32 {
-                    bytes.append(0x3F)
-                } else {
-                    bytes.append(encoded)
-                }
+        for character in normalized {
+            for encoded in winAnsiBytes(for: character) {
+                appendEscaped(encoded, to: &bytes)
             }
         }
         bytes.append(0x29)
         return Data(bytes)
     }
 
-    private static func pdfString(_ text: String) -> String {
-        String(decoding: pdfLiteral(text), as: UTF8.self)
+    /// PDF 1.4 text string: WinAnsi literal when lossless, otherwise UTF-16BE hex string with BOM.
+    static func pdfTextString(_ text: String) -> Data {
+        if isPureWinAnsi(text) {
+            return pdfLiteral(text)
+        }
+        return utf16BEHex(text)
     }
 
-    private static func winAnsi(_ character: Character) -> UInt8 {
-        guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1 else {
-            return 0x3F
+    /// PDF UTF-16BE hex string with BOM (`<FEFF...>`) preserving all Unicode scalars losslessly.
+    static func utf16BEHex(_ text: String) -> Data {
+        let hexDigits: [UInt8] = Array("0123456789ABCDEF".utf8)
+        var bytes: [UInt8] = [0x3C, 0x46, 0x45, 0x46, 0x46] // "<FEFF"
+        bytes.reserveCapacity(6 + text.utf16.count * 4)
+        for unit in text.utf16 {
+            bytes.append(hexDigits[Int((unit >> 12) & 0xF)])
+            bytes.append(hexDigits[Int((unit >> 8) & 0xF)])
+            bytes.append(hexDigits[Int((unit >> 4) & 0xF)])
+            bytes.append(hexDigits[Int(unit & 0xF)])
         }
+        bytes.append(0x3E) // ">"
+        return Data(bytes)
+    }
+
+    private static func appendEscaped(_ byte: UInt8, to bytes: inout [UInt8]) {
+        switch byte {
+        case 0x5C, 0x28, 0x29:
+            bytes.append(0x5C)
+            bytes.append(byte)
+        case 0x0A:
+            bytes.append(contentsOf: [0x5C, 0x6E])
+        case 0x0D:
+            bytes.append(contentsOf: [0x5C, 0x72])
+        default:
+            if byte >= 32 {
+                bytes.append(byte)
+            }
+        }
+    }
+
+    private static func isPureWinAnsi(_ text: String) -> Bool {
+        let normalized = text.precomposedStringWithCanonicalMapping
+        for character in normalized {
+            guard character.unicodeScalars.count == 1,
+                  let scalar = character.unicodeScalars.first,
+                  winAnsiByte(for: scalar) != nil
+            else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func winAnsiBytes(for character: Character) -> [UInt8] {
+        if character.unicodeScalars.count == 1,
+           let scalar = character.unicodeScalars.first,
+           let exact = winAnsiByte(for: scalar)
+        {
+            return [exact]
+        }
+
+        if let mapped = asciiFallback(for: character) {
+            return Array(mapped.utf8)
+        }
+
+        let decomposed = String(character).decomposedStringWithCompatibilityMapping
+        var fallback: [UInt8] = []
+        for scalar in decomposed.unicodeScalars {
+            if scalar.properties.generalCategory == .nonspacingMark {
+                continue
+            }
+            if let byte = winAnsiByte(for: scalar) {
+                fallback.append(byte)
+            }
+        }
+        return fallback
+    }
+
+    private static func asciiFallback(for character: Character) -> String? {
+        guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first else {
+            return nil
+        }
+        switch scalar.value {
+        case 0x0141: return "L"
+        case 0x0142: return "l"
+        case 0x0110: return "D"
+        case 0x0111: return "d"
+        case 0x0131: return "i"
+        case 0x2190: return "<-"
+        case 0x2192: return "->"
+        case 0x2194: return "<->"
+        case 0x2212: return "-"
+        case 0x2260: return "!="
+        case 0x2264: return "<="
+        case 0x2265: return ">="
+        case 0x2248: return "~="
+        case 0x221E: return "inf"
+        case 0x2713, 0x2714: return "[x]"
+        case 0x2717, 0x2718: return "[ ]"
+        default: return nil
+        }
+    }
+
+    private static func winAnsiByte(for scalar: UnicodeScalar) -> UInt8? {
         let value = scalar.value
+        if value == 0x0A || value == 0x0D { return UInt8(value) }
         if value >= 32 && value <= 126 { return UInt8(value) }
         if value >= 160 && value <= 255 { return UInt8(value) }
         switch value {
-        case 0x2013: return 0x96
-        case 0x2014: return 0x97
-        case 0x2018: return 0x91
-        case 0x2019: return 0x92
-        case 0x201C: return 0x93
-        case 0x201D: return 0x94
-        case 0x2022: return 0x95
-        case 0x2026: return 0x85
-        default: return 0x3F
+        case 0x20AC: return 0x80 // €
+        case 0x201A: return 0x82 // ‚
+        case 0x0192: return 0x83 // ƒ
+        case 0x201E: return 0x84 // „
+        case 0x2026: return 0x85 // …
+        case 0x2020: return 0x86 // †
+        case 0x2021: return 0x87 // ‡
+        case 0x02C6: return 0x88 // ˆ
+        case 0x2030: return 0x89 // ‰
+        case 0x0160: return 0x8A // Š
+        case 0x2039: return 0x8B // ‹
+        case 0x0152: return 0x8C // Œ
+        case 0x017D: return 0x8E // Ž
+        case 0x2018: return 0x91 // ‘
+        case 0x2019: return 0x92 // ’
+        case 0x201C: return 0x93 // “
+        case 0x201D: return 0x94 // ”
+        case 0x2022: return 0x95 // •
+        case 0x2013: return 0x96 // –
+        case 0x2014: return 0x97 // —
+        case 0x02DC: return 0x98 // ˜
+        case 0x2122: return 0x99 // ™
+        case 0x0161: return 0x9A // š
+        case 0x203A: return 0x9B // ›
+        case 0x0153: return 0x9C // œ
+        case 0x017E: return 0x9E // ž
+        case 0x0178: return 0x9F // Ÿ
+        default: return nil
         }
     }
 }
