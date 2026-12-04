@@ -130,7 +130,7 @@ final class CaptureSession: NSObject, @unchecked Sendable {
         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
               let input = try? AVCaptureDeviceInput(device: camera),
               session.canAddInput(input) else {
-            return "This iPhone has no camera wtrgt can use."
+            return "This device has no camera wtrgt can use."
         }
         session.addInput(input)
         device = camera
