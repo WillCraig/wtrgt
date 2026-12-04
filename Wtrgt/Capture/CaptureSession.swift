@@ -270,6 +270,7 @@ extension CaptureSession: AVCaptureFileOutputRecordingDelegate {
             let saved = nsError.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true
                 || FileManager.default.fileExists(atPath: outputFileURL.path)
             if !saved {
+                try? FileManager.default.removeItem(at: outputFileURL)
                 finished?(nil, error.localizedDescription)
                 return
             }
