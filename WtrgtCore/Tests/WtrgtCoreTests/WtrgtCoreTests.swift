@@ -450,6 +450,64 @@ struct ExportTests {
     }
 }
 
+@Suite("Background tasks")
+struct BackgroundTaskPolicyTests {
+    @Test func permittedIdentifiersContainNoWildcards() {
+        #expect(BackgroundTaskPolicy.permittedIdentifiers == [
+            "com.willcraig.wtrgt.continued",
+            "com.willcraig.wtrgt.finish-scan",
+        ])
+        for identifier in BackgroundTaskPolicy.permittedIdentifiers {
+            #expect(BackgroundTaskPolicy.isValidPermittedIdentifier(identifier))
+            #expect(!identifier.contains("*"))
+        }
+        #expect(!BackgroundTaskPolicy.isValidPermittedIdentifier("com.willcraig.wtrgt.continued.*"))
+        #expect(!BackgroundTaskPolicy.isValidPermittedIdentifier(""))
+        #expect(!BackgroundTaskPolicy.isValidPermittedIdentifier("com.willcraig..wtrgt"))
+    }
+
+    @Test func infoPlistMatchesPermittedIdentifiersWithoutWildcards() throws {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let repoRoot = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let plistURL = repoRoot.appendingPathComponent("Wtrgt/Info.plist")
+        let data = try Data(contentsOf: plistURL)
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        let identifiers = plist?["BGTaskSchedulerPermittedIdentifiers"] as? [String] ?? []
+        #expect(identifiers == BackgroundTaskPolicy.permittedIdentifiers)
+        #expect(identifiers.allSatisfy { BackgroundTaskPolicy.isValidPermittedIdentifier($0) })
+    }
+
+    @Test func activityTrackerEndsWithLastFractionOnCancelAndClearsState() {
+        var tracker = ProcessingActivityTracker<String>()
+        let id = UUID()
+        tracker.start("activity-1", for: id)
+        #expect(tracker.activeIDs == [id])
+
+        let active = tracker.recordProgress(0.45, for: id)
+        #expect(active == "activity-1")
+
+        let cancelled = tracker.end(for: id, finalFraction: nil)
+        #expect(cancelled?.activity == "activity-1")
+        #expect(cancelled?.fraction == 0.45)
+        #expect(tracker.activeIDs.isEmpty)
+        #expect(tracker.end(for: id, finalFraction: nil) == nil)
+    }
+
+    @Test func activityTrackerUsesFinalFractionOnCompletionAndClampsProgress() {
+        var tracker = ProcessingActivityTracker<String>()
+        let id = UUID()
+        tracker.start("activity-2", for: id)
+        _ = tracker.recordProgress(1.5, for: id)
+        let completed = tracker.end(for: id, finalFraction: 1)
+        #expect(completed?.activity == "activity-2")
+        #expect(completed?.fraction == 1)
+    }
+}
+
 @Suite("Temporary recording cleanup")
 struct TemporaryRecordingCleanupTests {
     @Test func removesManagedTempVideoAndLeavesExternalFilesIntact() throws {
