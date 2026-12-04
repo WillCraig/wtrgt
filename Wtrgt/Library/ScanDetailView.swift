@@ -103,10 +103,14 @@ struct ScanDetailView: View {
     private func shouldUseSideBySide(size: CGSize, hasVideo: Bool, hasSummary: Bool) -> Bool {
         guard !dynamicTypeSize.isAccessibilitySize else { return false }
         guard hasVideo || hasSummary else { return false }
-        if horizontalSizeClass == .regular && size.width >= 600 {
+        // Landscape phone split-view detail panes are often 440–560pt after the
+        // sidebar and horizontal safe area, so the threshold has to be lower
+        // than a full-screen regular width. Otherwise the extracted text sits
+        // below the video and summary, off the short landscape window.
+        if verticalSizeClass == .compact && size.width >= 400 {
             return true
         }
-        if verticalSizeClass == .compact && hasVideo && size.width >= 520 {
+        if horizontalSizeClass == .regular && size.width >= 560 {
             return true
         }
         return false
@@ -150,6 +154,7 @@ struct ScanDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private func stackedContent(size: CGSize, padding: CGFloat, summary: String?) -> some View {

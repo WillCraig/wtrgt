@@ -145,3 +145,55 @@ func assertNoOverlap(
         line: line
     )
 }
+
+@MainActor
+func assertScrollableTextWithinWindow(
+    _ element: XCUIElement,
+    in app: XCUIApplication,
+    label: String,
+    timeout: TimeInterval = 5,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    XCTAssertTrue(
+        element.waitForExistence(timeout: timeout),
+        "\(label) did not appear:\n\(app.debugDescription)",
+        file: file,
+        line: line
+    )
+    let windowFrame = app.windows.firstMatch.frame
+    let frame = element.frame
+    XCTAssertGreaterThan(frame.width, 0, "\(label) has zero width (frame: \(frame), window: \(windowFrame))", file: file, line: line)
+    XCTAssertGreaterThan(frame.height, 0, "\(label) has zero height (frame: \(frame), window: \(windowFrame))", file: file, line: line)
+    let tolerance: CGFloat = 2
+    XCTAssertGreaterThanOrEqual(
+        frame.minX,
+        windowFrame.minX - tolerance,
+        "\(label) clips past leading edge (frame: \(frame), window: \(windowFrame))",
+        file: file,
+        line: line
+    )
+    XCTAssertLessThanOrEqual(
+        frame.maxX,
+        windowFrame.maxX + tolerance,
+        "\(label) clips past trailing edge (frame: \(frame), window: \(windowFrame))",
+        file: file,
+        line: line
+    )
+    XCTAssertGreaterThanOrEqual(
+        frame.minY,
+        windowFrame.minY - tolerance,
+        "\(label) starts above the window (frame: \(frame), window: \(windowFrame))",
+        file: file,
+        line: line
+    )
+    // Body text in a ScrollView may legitimately extend past the bottom.
+    let visible = frame.intersection(windowFrame)
+    XCTAssertGreaterThan(
+        visible.height,
+        8,
+        "\(label) is not visibly on screen (frame: \(frame), window: \(windowFrame))",
+        file: file,
+        line: line
+    )
+}
