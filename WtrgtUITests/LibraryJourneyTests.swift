@@ -12,11 +12,8 @@ final class LibraryJourneyTests: XCTestCase {
         let notes = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.notesID)].firstMatch
         XCTAssertTrue(invoice.waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Search"].tap()
-        if !app.searchFields.firstMatch.waitForExistence(timeout: 3) {
-            app.collectionViews.firstMatch.swipeDown()
-        }
-        let field = app.searchFields.firstMatch
+        tapTab("Search", in: app)
+        let field = waitForSearchField(in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText(UITestFixtures.invoiceQuery)

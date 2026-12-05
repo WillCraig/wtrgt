@@ -16,8 +16,11 @@ struct LibraryView: View {
 
     @Environment(LaunchRouter.self) private var router
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Query(sort: \ScanRecord.createdAt, order: .reverse) private var scans: [ScanRecord]
-    @State private var path: [UUID] = []
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var selectedScanID: UUID?
     @State private var query = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var showFiles = false
@@ -26,46 +29,18 @@ struct LibraryView: View {
     @State private var pendingDelete: UUID?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if visible.isEmpty {
-                    empty
-                } else {
-                    List {
-                        ForEach(visible) { scan in
-                            NavigationLink(value: scan.id) {
-                                ScanRow(scan: scan)
-                            }
-                            .accessibilityIdentifier(A11y.scanRow(scan.id))
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    pendingDelete = scan.id
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .navigationTitle(mode == .browse ? "Library" : "Search")
-            .navigationDestination(for: UUID.self) { id in
-                if let scan = scans.first(where: { $0.id == id }) {
-                    ScanDetailView(scan: scan) {
-                        path.removeAll()
-                        delete(scan)
-                    }
-                } else {
-                    ContentUnavailableView(
-                        "Scan unavailable",
-                        systemImage: "doc",
-                        description: Text("This scan is no longer on this iPhone.")
-                    )
-                }
-            }
-            .toolbar { toolbar }
+        NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $preferredCompactColumn
+        ) {
+            sidebarContent
+                .navigationTitle(mode == .browse ? "Library" : "Search")
+                .toolbar { toolbar }
+                .navigationSplitViewColumnWidth(min: 250, ideal: 320, max: 400)
+        } detail: {
+            detailContent
         }
+        .navigationSplitViewStyle(.balanced)
         .modifier(LibrarySearch(enabled: mode == .search, query: $query))
         .sheet(isPresented: $showModel) {
             ModelStudioView()
@@ -82,7 +57,8 @@ struct LibraryView: View {
         }
         .onChange(of: router.spotlightScanID) { _, id in
             guard let id, mode == .browse else { return }
-            path = [id]
+            selectedScanID = id
+            preferredCompactColumn = .detail
             router.spotlightScanID = nil
         }
         .alert("Could not import that video", isPresented: importPresented) {
@@ -97,12 +73,68 @@ struct LibraryView: View {
         ) {
             Button("Delete scan", role: .destructive) {
                 if let id = pendingDelete, let scan = scans.first(where: { $0.id == id }) {
+                    if selectedScanID == id {
+                        selectedScanID = nil
+                        preferredCompactColumn = .sidebar
+                    }
                     delete(scan)
                 }
                 pendingDelete = nil
             }
         } message: {
-            Text("The video and extracted text are removed from this iPhone.")
+            Text("The video and extracted text are removed from this device.")
+        }
+    }
+
+    @ViewBuilder
+    private var sidebarContent: some View {
+        if visible.isEmpty {
+            sidebarEmpty
+        } else {
+            List(selection: $selectedScanID) {
+                ForEach(visible) { scan in
+                    NavigationLink(value: scan.id) {
+                        ScanRow(scan: scan)
+                    }
+                    .tag(scan.id)
+                    .accessibilityIdentifier(A11y.scanRow(scan.id))
+                    .swipeActions {
+                        Button(role: .destructive) {
+                            pendingDelete = scan.id
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        if let selectedScanID, let scan = scans.first(where: { $0.id == selectedScanID }) {
+            ScanDetailView(scan: scan) {
+                self.selectedScanID = nil
+                preferredCompactColumn = .sidebar
+                delete(scan)
+            }
+            .id(scan.id)
+        } else if selectedScanID != nil {
+            ContentUnavailableView(
+                "Scan unavailable",
+                systemImage: "doc",
+                description: Text("This scan is no longer on this device.")
+            )
+            .accessibilityIdentifier(A11y.detailPlaceholder)
+        } else if mode == .browse && scans.isEmpty {
+            browseEmpty
+        } else {
+            ContentUnavailableView(
+                "Select a scan",
+                systemImage: "doc.text",
+                description: Text("Choose a scan from the library to review its video and extracted text.")
+            )
+            .accessibilityIdentifier(A11y.detailPlaceholder)
         }
     }
 
@@ -118,7 +150,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private var empty: some View {
+    private var sidebarEmpty: some View {
         if mode == .search && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             ContentUnavailableView.search(text: query)
                 .accessibilityIdentifier(A11y.noResults)
@@ -129,25 +161,31 @@ struct LibraryView: View {
                 description: Text("Find a title, a line of text, or a summary.")
             )
             .accessibilityIdentifier(A11y.searchField)
+        } else if horizontalSizeClass == .regular {
+            ContentUnavailableView("No scans", systemImage: "text.viewfinder")
         } else {
-            ContentUnavailableView {
-                Label("No scans yet", systemImage: "text.viewfinder")
-            } description: {
-                Text("Record a page, or bring in a video you already have.")
-            } actions: {
-                Button("Record a page") {
-                    router.openCapture()
-                }
-                .wtrgtGlassButton(prominent: true)
-            }
-            .accessibilityIdentifier(A11y.emptyLibrary)
+            browseEmpty
         }
+    }
+
+    private var browseEmpty: some View {
+        ContentUnavailableView {
+            Label("No scans yet", systemImage: "text.viewfinder")
+        } description: {
+            Text("Record a page, or bring in a video you already have.")
+        } actions: {
+            Button("Record a page") {
+                router.openCapture()
+            }
+            .wtrgtGlassButton(prominent: true)
+        }
+        .accessibilityIdentifier(A11y.emptyLibrary)
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         if mode == .browse {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showModel = true
                 } label: {
@@ -249,21 +287,29 @@ private struct LibrarySearch: ViewModifier {
 }
 
 struct ScanRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let scan: ScanRecord
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+
+        layout {
             thumbnail
             VStack(alignment: .leading, spacing: 4) {
                 Text(scan.title)
                     .font(.body.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                 Text(scan.createdAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
                 status
             }
-            Spacer(minLength: 0)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)

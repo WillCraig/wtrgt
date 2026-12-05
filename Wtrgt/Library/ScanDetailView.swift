@@ -8,6 +8,9 @@ import WtrgtKit
 struct ScanDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let scan: ScanRecord
     var onDelete: (() -> Void)? = nil
     @State private var confirmDelete = false
@@ -16,40 +19,30 @@ struct ScanDetailView: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let player {
-                    VideoPlayer(player: player)
-                        .frame(height: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .accessibilityLabel("Recorded video")
-                }
+        GeometryReader { proxy in
+            let trimmedSummary = scan.summaryText?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasSummary = !(trimmedSummary?.isEmpty ?? true)
+            let hasVideo = player != nil
+            let useSideBySide = shouldUseSideBySide(
+                size: proxy.size,
+                hasVideo: hasVideo,
+                hasSummary: hasSummary
+            )
+            let padding: CGFloat = horizontalSizeClass == .regular ? 24 : 16
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(scan.createdAt.formatted(date: .abbreviated, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("\(scan.source.label) · \(confidenceLabel)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if scan.cleanedWithFoundationModel {
-                        Text("Cleaned up on this iPhone")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if let summary = scan.summaryText, !summary.isEmpty {
-                    Text(summary)
-                        .font(.body)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .wtrgtGlassPanel()
-                }
-
-                bodyContent
+            if useSideBySide {
+                sideBySideContent(
+                    size: proxy.size,
+                    padding: padding,
+                    summary: hasSummary ? trimmedSummary : nil
+                )
+            } else {
+                stackedContent(
+                    size: proxy.size,
+                    padding: padding,
+                    summary: hasSummary ? trimmedSummary : nil
+                )
             }
-            .padding(20)
         }
         .navigationTitle(scan.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -89,18 +82,132 @@ struct ScanDetailView: View {
                 delete()
             }
         } message: {
-            Text("The video and extracted text are removed from this iPhone.")
+            Text("The video and extracted text are removed from this device.")
         }
         .sheet(item: $shareItem, onDismiss: cleanupShareFile) { item in
             ActivityShare(items: [item.url])
         }
-        .onAppear {
-            guard player == nil, let url = videoURL else { return }
-            player = AVPlayer(url: url)
+        .task(id: scan.id) {
+            player?.pause()
+            if let url = videoURL {
+                player = AVPlayer(url: url)
+            } else {
+                player = nil
+            }
         }
         .onDisappear {
             player?.pause()
         }
+    }
+
+    private func shouldUseSideBySide(size: CGSize, hasVideo: Bool, hasSummary: Bool) -> Bool {
+        guard !dynamicTypeSize.isAccessibilitySize else { return false }
+        guard hasVideo || hasSummary else { return false }
+        // Landscape phone split-view detail panes are often 440–560pt after the
+        // sidebar and horizontal safe area, so the threshold has to be lower
+        // than a full-screen regular width. Otherwise the extracted text sits
+        // below the video and summary, off the short landscape window.
+        if verticalSizeClass == .compact && size.width >= 400 {
+            return true
+        }
+        if horizontalSizeClass == .regular && size.width >= 560 {
+            return true
+        }
+        return false
+    }
+
+    private func sideBySideContent(size: CGSize, padding: CGFloat, summary: String?) -> some View {
+        let hasVideo = player != nil
+        let leadingFraction: CGFloat = hasVideo ? 0.44 : 0.36
+        let leadingWidth = min(440, max(240, size.width * leadingFraction))
+        let maxVideoHeight = verticalSizeClass == .compact
+            ? max(140, size.height - 96)
+            : min(340, max(200, size.height * 0.45))
+
+        return HStack(alignment: .top, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let player {
+                        VideoPlayer(player: player)
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .frame(maxWidth: .infinity, maxHeight: maxVideoHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .accessibilityLabel("Recorded video")
+                    }
+
+                    metadataSection
+
+                    if let summary {
+                        summaryCard(summary)
+                    }
+                }
+                .padding(padding)
+            }
+            .frame(width: leadingWidth)
+
+            Divider()
+
+            ScrollView {
+                bodyContent
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(padding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    private func stackedContent(size: CGSize, padding: CGFloat, summary: String?) -> some View {
+        let maxVideoHeight = min(360, max(160, size.height * 0.42))
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let player {
+                    VideoPlayer(player: player)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: maxVideoHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityLabel("Recorded video")
+                }
+
+                metadataSection
+
+                if let summary {
+                    summaryCard(summary)
+                }
+
+                bodyContent
+            }
+            .frame(maxWidth: 720, alignment: .leading)
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private var metadataSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(scan.createdAt.formatted(date: .abbreviated, time: .shortened))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text("\(scan.source.label) · \(confidenceLabel)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if scan.cleanedWithFoundationModel {
+                Text("Cleaned up on this device")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11y.scanDetailMetadata)
+    }
+
+    private func summaryCard(_ summary: String) -> some View {
+        Text(summary)
+            .font(.body)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .wtrgtGlassPanel()
     }
 
     @ViewBuilder
@@ -109,7 +216,7 @@ struct ScanDetailView: View {
         case .processing:
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView("Reading this video")
-                Text("You can leave wtrgt. The read continues on this iPhone.")
+                Text("You can leave wtrgt. The read continues on this device.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -130,6 +237,7 @@ struct ScanDetailView: View {
                     .font(.body)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier(A11y.scanDetailText)
             }
         }
     }

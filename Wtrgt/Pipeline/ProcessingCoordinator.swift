@@ -96,7 +96,7 @@ final class ProcessingCoordinator {
         guard let video = try? ScanFiles.file("video.mov", id: id),
               FileManager.default.fileExists(atPath: video.path) else {
             record.statusRaw = ScanStatus.failed.rawValue
-            record.failureMessage = "The video is no longer on this iPhone."
+            record.failureMessage = "The video is no longer on this device."
             try? context.save()
             return true
         }
@@ -239,7 +239,7 @@ final class ProcessingCoordinator {
         let request = BGContinuedProcessingTaskRequest(
             identifier: BackgroundTaskPolicy.continuedIdentifier,
             title: "Reading \(title)",
-            subtitle: "On this iPhone"
+            subtitle: "On this device"
         )
         request.strategy = .fail
         do {
