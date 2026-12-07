@@ -21,6 +21,8 @@ struct RootTabView: View {
                 LibraryView(mode: .search)
             }
         }
+        // Scoped to the Capture tab: a preferredColorScheme set inside the tab leaks to every tab once visited.
+        .preferredColorScheme(router.tab == .capture ? .dark : nil)
         .task {
             router.consumeLaunchRequests()
             UITestSeeding.seedIfRequested(in: modelContext)

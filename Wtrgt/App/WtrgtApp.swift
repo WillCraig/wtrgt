@@ -1,4 +1,5 @@
 // Apple SDK target. Not compiled in the authoring environment.
+import Foundation
 import Observation
 import SwiftData
 import SwiftUI
@@ -66,6 +67,7 @@ struct WtrgtApp: App {
                 RootTabView()
                     .modelContainer(container)
                     .environment(LaunchRouter.shared)
+                    .modifier(SizeClassOverride(horizontal: testHorizontalSizeClass))
             } else {
                 PersistenceRecoveryView(
                     errorMessage: store.failureMessage ?? "The on-device scan store could not be opened.",
@@ -73,6 +75,48 @@ struct WtrgtApp: App {
                     onReset: { store.resetAndReopen() }
                 )
             }
+        }
+        .commands {
+            CommandMenu("Navigate") {
+                Button("Library") {
+                    LaunchRouter.shared.tab = .library
+                }
+                .keyboardShortcut("1", modifiers: .command)
+
+                Button("Capture") {
+                    LaunchRouter.shared.tab = .capture
+                }
+                .keyboardShortcut("2", modifiers: .command)
+
+                Button("Search") {
+                    LaunchRouter.shared.tab = .search
+                }
+                .keyboardShortcut("3", modifiers: .command)
+            }
+        }
+    }
+
+    private var testHorizontalSizeClass: UserInterfaceSizeClass? {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains(UITestFixtures.compactSizeClassArgument) {
+            return .compact
+        }
+        if arguments.contains(UITestFixtures.regularSizeClassArgument) {
+            return .regular
+        }
+        return nil
+    }
+}
+
+private struct SizeClassOverride: ViewModifier {
+    var horizontal: UserInterfaceSizeClass?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let horizontal {
+            content.environment(\.horizontalSizeClass, horizontal)
+        } else {
+            content
         }
     }
 }

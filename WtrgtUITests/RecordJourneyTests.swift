@@ -7,9 +7,7 @@ final class RecordJourneyTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let captureTab = app.tabBars.buttons["Capture"].firstMatch
-        XCTAssertTrue(captureTab.waitForExistence(timeout: 5))
-        captureTab.tap()
+        tapTab("Capture", in: app)
 
         #if targetEnvironment(simulator)
         let error = app.descendants(matching: .any)[A11y.captureError].firstMatch
