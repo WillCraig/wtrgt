@@ -450,6 +450,66 @@ struct ExportTests {
     }
 }
 
+@Suite("Store recovery")
+struct StoreRecoveryTests {
+    private struct SampleError: LocalizedError {
+        var errorDescription: String? { "Corrupt SQLite page" }
+    }
+
+    @Test func attemptOpenReturnsFailureInsteadOfSilentFallback() {
+        let outcome: StoreOpenOutcome<String> = StoreRecovery.attemptOpen {
+            throw SampleError()
+        }
+        switch outcome {
+        case .ready:
+            Issue.record("Expected failure outcome instead of silent fallback")
+        case .failed(let message):
+            #expect(message == "Corrupt SQLite page")
+        }
+    }
+
+    @Test func attemptOpenReturnsStoreOnSuccess() {
+        let outcome = StoreRecovery.attemptOpen { "opened-store" }
+        switch outcome {
+        case .ready(let store):
+            #expect(store == "opened-store")
+        case .failed(let message):
+            Issue.record("Unexpected failure: \(message)")
+        }
+    }
+
+    @Test func resetAndReopenRemovesStoreAndSidecarsWithoutTouchingScans() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-store-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let storeURL = root.appendingPathComponent("default.store")
+        for url in StoreFileLayout.sidecarURLs(for: storeURL) {
+            try Data("corrupt".utf8).write(to: url)
+        }
+        let scansFolder = root.appendingPathComponent("Scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: scansFolder, withIntermediateDirectories: true)
+        let videoFile = scansFolder.appendingPathComponent("video.mov")
+        try Data("video".utf8).write(to: videoFile)
+
+        let outcome = StoreRecovery.resetAndReopen(storeURL: storeURL) {
+            for url in StoreFileLayout.sidecarURLs(for: storeURL) {
+                #expect(!FileManager.default.fileExists(atPath: url.path))
+            }
+            return "reopened-store"
+        }
+
+        switch outcome {
+        case .ready(let store):
+            #expect(store == "reopened-store")
+        case .failed(let message):
+            Issue.record("Expected reopen to succeed: \(message)")
+        }
+        #expect(FileManager.default.fileExists(atPath: videoFile.path))
+    }
+}
+
 @Suite("Background tasks")
 struct BackgroundTaskPolicyTests {
     @Test func permittedIdentifiersContainNoWildcards() {

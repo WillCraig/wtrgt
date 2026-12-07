@@ -28,69 +28,106 @@ enum ScanStatus: String, Codable, Sendable {
     case failed
 }
 
-@Model
-final class ScanRecord {
-    var id: UUID
-    var title: String
-    var createdAt: Date
-    var plainText: String
-    var summaryText: String?
-    var averageConfidence: Double
-    var sourceRaw: String
-    var statusRaw: String
-    var failureMessage: String?
-    var videoFileName: String?
-    var thumbnailFileName: String?
-    var durationSeconds: Double
-    var cleanedWithFoundationModel: Bool
-
-    init(
-        id: UUID = UUID(),
-        title: String,
-        createdAt: Date = .now,
-        plainText: String = "",
-        summaryText: String? = nil,
-        averageConfidence: Double = 0,
-        sourceRaw: String,
-        statusRaw: String,
-        failureMessage: String? = nil,
-        videoFileName: String? = nil,
-        thumbnailFileName: String? = nil,
-        durationSeconds: Double = 0,
-        cleanedWithFoundationModel: Bool = false
-    ) {
-        self.id = id
-        self.title = title
-        self.createdAt = createdAt
-        self.plainText = plainText
-        self.summaryText = summaryText
-        self.averageConfidence = averageConfidence
-        self.sourceRaw = sourceRaw
-        self.statusRaw = statusRaw
-        self.failureMessage = failureMessage
-        self.videoFileName = videoFileName
-        self.thumbnailFileName = thumbnailFileName
-        self.durationSeconds = durationSeconds
-        self.cleanedWithFoundationModel = cleanedWithFoundationModel
+enum ScanSchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        [ScanRecord.self]
     }
 
-    var source: ScanSource { ScanSource(rawValue: sourceRaw) ?? .files }
-    var status: ScanStatus { ScanStatus(rawValue: statusRaw) ?? .failed }
+    @Model
+    final class ScanRecord {
+        var id: UUID
+        var title: String
+        var createdAt: Date
+        var plainText: String
+        var summaryText: String?
+        var averageConfidence: Double
+        var sourceRaw: String
+        var statusRaw: String
+        var failureMessage: String?
+        var videoFileName: String?
+        var thumbnailFileName: String?
+        var durationSeconds: Double
+        var cleanedWithFoundationModel: Bool
+
+        init(
+            id: UUID = UUID(),
+            title: String,
+            createdAt: Date = .now,
+            plainText: String = "",
+            summaryText: String? = nil,
+            averageConfidence: Double = 0,
+            sourceRaw: String,
+            statusRaw: String,
+            failureMessage: String? = nil,
+            videoFileName: String? = nil,
+            thumbnailFileName: String? = nil,
+            durationSeconds: Double = 0,
+            cleanedWithFoundationModel: Bool = false
+        ) {
+            self.id = id
+            self.title = title
+            self.createdAt = createdAt
+            self.plainText = plainText
+            self.summaryText = summaryText
+            self.averageConfidence = averageConfidence
+            self.sourceRaw = sourceRaw
+            self.statusRaw = statusRaw
+            self.failureMessage = failureMessage
+            self.videoFileName = videoFileName
+            self.thumbnailFileName = thumbnailFileName
+            self.durationSeconds = durationSeconds
+            self.cleanedWithFoundationModel = cleanedWithFoundationModel
+        }
+
+        var source: ScanSource { ScanSource(rawValue: sourceRaw) ?? .files }
+        var status: ScanStatus { ScanStatus(rawValue: statusRaw) ?? .failed }
+    }
+}
+
+typealias ScanRecord = ScanSchemaV1.ScanRecord
+
+enum ScanMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] {
+        [ScanSchemaV1.self]
+    }
+
+    static var stages: [MigrationStage] {
+        []
+    }
 }
 
 enum ScanFiles {
-    static func folder(for id: UUID) throws -> URL {
+    static func scansRoot() throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
         )
-        let directory = base
-            .appendingPathComponent("Scans", isDirectory: true)
+        let root = base.appendingPathComponent("Scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try excludeFromBackup(root)
+        return root
+    }
+
+    static func folder(for id: UUID) throws -> URL {
+        let directory = try scansRoot()
             .appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try excludeFromBackup(directory)
         return directory
+    }
+
+    static func excludeScansDirectoryFromBackup() {
+        _ = try? scansRoot()
+    }
+
+    static func excludeFromBackup(_ url: URL) throws {
+        var target = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try target.setResourceValues(values)
     }
 
     static func file(_ name: String, id: UUID) throws -> URL {
@@ -103,6 +140,7 @@ enum ScanFiles {
             try FileManager.default.removeItem(at: destination)
         }
         try FileManager.default.copyItem(at: source, to: destination)
+        try? excludeFromBackup(destination)
         return destination
     }
 

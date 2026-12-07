@@ -5,7 +5,6 @@ import WtrgtKit
 struct RootTabView: View {
     @Environment(LaunchRouter.self) private var router
     @Environment(\.modelContext) private var modelContext
-    var persistenceFailed: Bool
 
     var body: some View {
         @Bindable var router = router
@@ -24,17 +23,6 @@ struct RootTabView: View {
         }
         // Scoped to the Capture tab: a preferredColorScheme set inside the tab leaks to every tab once visited.
         .preferredColorScheme(router.tab == .capture ? .dark : nil)
-        .overlay(alignment: .top) {
-            if persistenceFailed {
-                Text("Scans will not be kept after you leave wtrgt. The on-device store could not be opened.")
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .padding(12)
-                    .frame(maxWidth: 520)
-                    .glassEffect(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding()
-            }
-        }
         .task {
             router.consumeLaunchRequests()
             UITestSeeding.seedIfRequested(in: modelContext)
