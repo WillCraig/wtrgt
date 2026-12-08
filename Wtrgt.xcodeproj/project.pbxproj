@@ -361,9 +361,6 @@
 			buildActionMask = 2147483647;
 			shellPath = /bin/sh;
 			name = "Stamp Version";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
 		};
@@ -373,9 +370,6 @@
 			buildActionMask = 2147483647;
 			shellPath = /bin/sh;
 			name = "Stamp Version";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
 		};
