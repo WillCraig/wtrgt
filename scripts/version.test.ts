@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  checkBuiltApp,
   checkIntentionalBump,
   computeLandingPatch,
   computePatch,
@@ -331,6 +332,65 @@ describe("first-parent counts in a scratch repo", () => {
       expect(countAfterMerge).toBe(3);
       // Neither feature commit adds a separate PATCH on main.
       expect(computeVersion("1.0", 1, countAfterMerge, 1)).toBe("1.0.3");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const hasPlutil = (): boolean => {
+  try {
+    execFileSync("plutil", ["-help"], { stdio: ["ignore", "pipe", "pipe"] });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function writeBinaryInfoPlist(appDir: string, marketing: string, build: string): string {
+  mkdirSync(appDir, { recursive: true });
+  const plistPath = join(appDir, "Info.plist");
+  writeFileSync(
+    plistPath,
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">',
+      "<dict>",
+      "\t<key>CFBundleShortVersionString</key>",
+      `\t<string>${marketing}</string>`,
+      "\t<key>CFBundleVersion</key>",
+      `\t<string>${build}</string>`,
+      "</dict>",
+      "</plist>",
+      "",
+    ].join("\n"),
+  );
+  execFileSync("plutil", ["-convert", "binary1", plistPath]);
+  return plistPath;
+}
+
+describe.if(hasPlutil())("built Info.plist check", () => {
+  it("accepts a built app whose plist matches the computed version", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wtrgt-version-"));
+    try {
+      setupVersionedRepo(dir);
+      // Main holds root + baseline (count 2): version 1.0.2, build 2.
+      const appDir = join(dir, "Wtrgt.app");
+      writeBinaryInfoPlist(appDir, "1.0.2", "2");
+      expect(checkBuiltApp(appDir, dir)).toEqual({ marketingVersion: "1.0.2", buildNumber: "2" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a built app whose plist disagrees", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wtrgt-version-"));
+    try {
+      setupVersionedRepo(dir);
+      const appDir = join(dir, "Wtrgt.app");
+      writeBinaryInfoPlist(appDir, "9.9.9", "99");
+      expect(() => checkBuiltApp(appDir, dir)).toThrow(/does not match/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

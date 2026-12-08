@@ -18,7 +18,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { join } from "node:path";
 
 export interface VersionBaselineInfo {
@@ -262,13 +262,25 @@ function readPlistString(plistText: string, key: string): string | null {
   return match ? match[1] : null;
 }
 
+/** Built Info.plists are binary; convert to XML so values can be read. */
+function readPlistXml(plistPath: string): string {
+  try {
+    return execFileSync("plutil", ["-convert", "xml1", "-o", "-", plistPath], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch {
+    return readFileSync(plistPath, "utf8");
+  }
+}
+
 /** Compare a built .app (or its Info.plist) against the computed version. */
 export function checkBuiltApp(appPath: string, cwd?: string): { marketingVersion: string; buildNumber: string } {
   const plistPath = appPath.endsWith("Info.plist") ? appPath : join(appPath, "Info.plist");
   if (!existsSync(plistPath)) {
     throw new Error(`No Info.plist found at ${plistPath} for --check-built`);
   }
-  const text = readFileSync(plistPath, "utf8");
+  const text = readPlistXml(plistPath);
   const marketing = readPlistString(text, "CFBundleShortVersionString");
   const build = readPlistString(text, "CFBundleVersion");
   if (marketing === null) {
