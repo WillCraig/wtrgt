@@ -191,6 +191,7 @@
 				0000000000000000000000A7 /* Frameworks */,
 				0000000000000000000000A8 /* Resources */,
 				0000000000000000000000A9 /* Embed Foundation Extensions */,
+				0000000000000000000000F5 /* Stamp Version */,
 			);
 			buildRules = (
 			);
@@ -216,6 +217,7 @@
 				0000000000000000000000C6 /* Sources */,
 				0000000000000000000000C7 /* Frameworks */,
 				0000000000000000000000C8 /* Resources */,
+				0000000000000000000000F6 /* Stamp Version */,
 			);
 			buildRules = (
 			);
@@ -351,6 +353,33 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		0000000000000000000000F5 /* Stamp Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			shellPath = /bin/sh;
+			name = "Stamp Version";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
+		};
+		0000000000000000000000F6 /* Stamp Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			shellPath = /bin/sh;
+			name = "Stamp Version";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		0000000000000000000000A6 /* Sources */ = {

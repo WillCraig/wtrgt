@@ -115,9 +115,15 @@ describe("version calculation in this repo", () => {
   it("reads the checked-in baseline from Config/Version.xcconfig", () => {
     const info = readBaseline();
     expect(info.majorMinor).toBe("1.0");
-    expect(info.fallbackVersion).toBe("1.0.11");
     expect(info.startingPatch).toBe(1);
     expect(info.baselineCommit).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  it("keeps the fallback obviously unstamped (never a plausible version)", () => {
+    // Run Script phases stamp the built plist in the same build, so the
+    // fallback can only ever mean "git was unavailable here".
+    const info = readBaseline();
+    expect(info.fallbackVersion).toBe("0.0.0");
   });
 
   it("pins the baseline to the root commit of main", () => {
