@@ -10,6 +10,25 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Generate version
+        run: |
+          bun scripts/version.ts --emit-xcconfig
+          cat Config/Version.generated.xcconfig
+      - name: Test version script
+        run: bun test scripts/version.test.ts
+      - name: Check version
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          BASE_REF: ${{ github.event.pull_request.base.ref && format('origin/{0}', github.event.pull_request.base.ref) || 'origin/main' }}
+        run: bun scripts/version.ts --check
       - name: Xcode
         run: xcodebuild -version
       - name: Test WtrgtCore
@@ -45,6 +64,9 @@ jobs:
         run: xcrun simctl privacy ${{ steps.sim.outputs.udid }} grant camera com.willcraig.wtrgt || true
       - name: Build and test
         run: |
+          VERSION="$(bun scripts/version.ts --print)"
+          BUILD_NUMBER="$(bun scripts/version.ts --print-build-number)"
+          echo "Building version $VERSION (build $BUILD_NUMBER)"
           xcodebuild \
             -project Wtrgt.xcodeproj \
             -scheme Wtrgt \
@@ -53,4 +75,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             build test
+      - name: Verify built version
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          BASE_REF: ${{ github.event.pull_request.base.ref && format('origin/{0}', github.event.pull_request.base.ref) || 'origin/main' }}
+        run: |
+          APP="$(find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 2 -name Wtrgt.app | head -1)"
+          echo "Checking built app at $APP"
+          bun scripts/version.ts --check --check-built "$APP"

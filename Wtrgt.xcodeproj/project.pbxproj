@@ -64,6 +64,7 @@
 		0000000000000000000000C2 /* WtrgtWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WtrgtWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0000000000000000000000D2 /* libWtrgtKit.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libWtrgtKit.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		0000000000000000000000E2 /* WtrgtUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WtrgtUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000000000F3 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -155,6 +156,7 @@
 				0000000000000000000000C9 /* WtrgtWidgets */,
 				0000000000000000000000D9 /* WtrgtKit */,
 				0000000000000000000000E9 /* WtrgtUITests */,
+				0000000000000000000000F4 /* Config */,
 				000000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -168,6 +170,14 @@
 				0000000000000000000000E2 /* WtrgtUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000F4 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000000000F3 /* Version.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -442,11 +452,12 @@
 		};
 		0000000000000000000000A4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -456,7 +467,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt;
 				PRODUCT_NAME = Wtrgt;
 				SDKROOT = iphoneos;
@@ -475,11 +486,12 @@
 		};
 		0000000000000000000000A5 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -489,7 +501,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt;
 				PRODUCT_NAME = Wtrgt;
 				SDKROOT = iphoneos;
@@ -508,10 +520,11 @@
 		};
 		0000000000000000000000C4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WtrgtWidgets/Info.plist;
@@ -521,7 +534,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.widgets;
 				PRODUCT_NAME = WtrgtWidgets;
 				SDKROOT = iphoneos;
@@ -538,10 +551,11 @@
 		};
 		0000000000000000000000C5 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WtrgtWidgets/Info.plist;
@@ -551,7 +565,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.widgets;
 				PRODUCT_NAME = WtrgtWidgets;
 				SDKROOT = iphoneos;
@@ -568,17 +582,18 @@
 		};
 		0000000000000000000000D4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				EXECUTABLE_PREFIX = lib;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACH_O_TYPE = staticlib;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.kit;
 				PRODUCT_NAME = WtrgtKit;
 				SDKROOT = iphoneos;
@@ -595,17 +610,18 @@
 		};
 		0000000000000000000000D5 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				EXECUTABLE_PREFIX = lib;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACH_O_TYPE = staticlib;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.kit;
 				PRODUCT_NAME = WtrgtKit;
 				SDKROOT = iphoneos;
@@ -622,13 +638,14 @@
 		};
 		0000000000000000000000E4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.uitests;
 				PRODUCT_NAME = WtrgtUITests;
 				SDKROOT = iphoneos;
@@ -645,13 +662,14 @@
 		};
 		0000000000000000000000E5 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 0000000000000000000000F3 /* Version.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(WTRGT_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = R956U7L6NL;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(WTRGT_MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.willcraig.wtrgt.uitests;
 				PRODUCT_NAME = WtrgtUITests;
 				SDKROOT = iphoneos;

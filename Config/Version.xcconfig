@@ -1,0 +1,14 @@
+// Version baseline (checked in). See AGENTS.md "Versioning (hard rule)".
+// MAJOR.MINOR and the baseline commit change only on a deliberate bump.
+// PATCH and the build number are computed from git; never edit them here.
+WTRGT_VERSION_MAJOR_MINOR = 1.0
+WTRGT_VERSION_BASELINE_COMMIT = 144b94416d5c6dfd435694789aca9de45aed9e99
+WTRGT_VERSION_STARTING_PATCH = 1
+// Fallbacks used when git history is unavailable (no generated file).
+// `bun scripts/version.ts --emit-xcconfig` writes Config/Version.generated.xcconfig,
+// which overrides these. CI runs the emit before every build.
+WTRGT_MARKETING_VERSION = 1.0.11
+WTRGT_BUILD_NUMBER = 11
+// Computed values from git (generated, git-ignored). Optional include so a
+// clone without the generated file still builds with the fallbacks above.
+#include? "Version.generated.xcconfig"
