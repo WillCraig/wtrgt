@@ -17,6 +17,10 @@ struct ScanDetailView: View {
     @State private var shareItem: ShareFile?
     @State private var pendingCleanupExportURL: URL?
     @State private var player: AVPlayer?
+    @State private var isEditing = false
+    @State private var draftText = ""
+    @State private var editor = ScanTextEditController()
+    @State private var editRevision = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -52,6 +56,13 @@ struct ScanDetailView: View {
                     Button("Text", systemImage: "doc.plaintext") { export(.plainText) }
                     Button("Markdown", systemImage: "text.document") { export(.markdown) }
                     Button("PDF", systemImage: "doc.richtext") { export(.pdf) }
+                    if scan.status == .ready && videoURL != nil {
+                        Divider()
+                        Button("Re-read video", systemImage: "arrow.clockwise") {
+                            reread()
+                        }
+                        .accessibilityIdentifier(A11y.rereadScan)
+                    }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -85,14 +96,20 @@ struct ScanDetailView: View {
             Text("The video and extracted text are removed from this device.")
         }
         .sheet(item: $shareItem, onDismiss: cleanupShareFile) { item in
-            ActivityShare(items: [item.url])
+            ActivityShare(items: [item.shareValue])
         }
         .task(id: scan.id) {
+            editor.configure(scan: scan, context: modelContext)
             player?.pause()
             if let url = videoURL {
                 player = AVPlayer(url: url)
             } else {
                 player = nil
+            }
+        }
+        .onChange(of: scan.status) { _, status in
+            if status != .ready {
+                isEditing = false
             }
         }
         .onDisappear {
@@ -140,6 +157,10 @@ struct ScanDetailView: View {
                     if let summary {
                         summaryCard(summary)
                     }
+
+                    if let warning = scan.recognitionWarning {
+                        recognitionWarning(warning)
+                    }
                 }
                 .padding(padding)
             }
@@ -176,6 +197,10 @@ struct ScanDetailView: View {
                     summaryCard(summary)
                 }
 
+                if let warning = scan.recognitionWarning {
+                    recognitionWarning(warning)
+                }
+
                 bodyContent
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -192,6 +217,11 @@ struct ScanDetailView: View {
             Text("\(scan.source.label) · \(confidenceLabel)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            if let language = scan.recognitionLanguage, !language.isEmpty {
+                Text("Recognition: \(languageLabel(language))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if scan.cleanedWithFoundationModel {
                 Text("Cleaned up on this device")
                     .font(.caption)
@@ -202,12 +232,32 @@ struct ScanDetailView: View {
         .accessibilityIdentifier(A11y.scanDetailMetadata)
     }
 
+    private func languageLabel(_ value: String) -> String {
+        if value == "Automatic" { return "Automatic" }
+        let language = Locale.Language(identifier: value)
+        return RecognitionLanguagePolicy.displayName(for: language)
+    }
+
     private func summaryCard(_ summary: String) -> some View {
         Text(summary)
             .font(.body)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .wtrgtGlassPanel()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Summary")
+            .accessibilityValue(summary)
+            .accessibilityIdentifier(A11y.scanSummary)
+    }
+
+    private func recognitionWarning(_ warning: String) -> some View {
+        Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote)
+            .foregroundStyle(.primary)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityIdentifier(A11y.recognitionWarning)
     }
 
     @ViewBuilder
@@ -221,25 +271,138 @@ struct ScanDetailView: View {
                     .foregroundStyle(.secondary)
             }
         case .failed:
-            ContentUnavailableView(
-                "Could not read this video",
-                systemImage: "exclamationmark.triangle",
-                description: Text(scan.failureMessage ?? "The file could not be processed.")
-            )
+            ContentUnavailableView {
+                Label("Could not read this video", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(scan.failureMessage ?? "The file could not be processed.")
+            } actions: {
+                if scan.canRetry {
+                    Button("Retry") {
+                        Task { await ProcessingCoordinator.shared.retry(id: scan.id) }
+                    }
+                    .wtrgtGlassButton(prominent: true)
+                    .accessibilityIdentifier(A11y.retryScan)
+                }
+            }
         case .ready:
-            if scan.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                ContentUnavailableView(
-                    "No text was recognized in this video.",
-                    systemImage: "text.magnifyingglass"
-                )
-            } else {
-                Text(scan.plainText)
+            readyBody
+        }
+    }
+
+    @ViewBuilder
+    private var readyBody: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if isEditing {
+                editingControls
+                TextEditor(text: $draftText)
                     .font(.body)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 240)
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.accentColor.opacity(0.4), lineWidth: 1)
+                    )
                     .accessibilityIdentifier(A11y.scanDetailText)
+                    .accessibilityLabel("Scan text")
+            } else {
+                if !scan.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    readControls
+                    structuredBody
+                } else {
+                    ContentUnavailableView(
+                        "No text was recognized in this video.",
+                        systemImage: "text.magnifyingglass"
+                    )
+                    readControls
+                }
             }
         }
+    }
+
+    private var editingControls: some View {
+        HStack(spacing: 12) {
+            Button("Done") {
+                finishEditing()
+            }
+            .wtrgtGlassButton(prominent: true)
+            .accessibilityIdentifier(A11y.doneEditing)
+
+            Button("Cancel") {
+                draftText = scan.plainText
+                isEditing = false
+            }
+            .buttonStyle(.bordered)
+
+            Spacer()
+        }
+    }
+
+    private var readControls: some View {
+        HStack(spacing: 12) {
+            Button("Edit", systemImage: "pencil") {
+                beginEditing()
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(A11y.editScan)
+
+            if editor.undoManager.canUndo {
+                Button("Undo", systemImage: "arrow.uturn.backward") {
+                    editor.undoManager.undo()
+                    editRevision += 1
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(A11y.undoEdit)
+            }
+
+            if editor.undoManager.canRedo {
+                Button("Redo", systemImage: "arrow.uturn.forward") {
+                    editor.undoManager.redo()
+                    editRevision += 1
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(A11y.redoEdit)
+            }
+
+            Spacer()
+        }
+        .id(editRevision)
+    }
+
+    /// Paragraphs exposed to VoiceOver individually, with heading traits on
+    /// lines that look like headings so the rotor can navigate the document.
+    private var structuredBody: some View {
+        let lines = scan.plainText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty {
+                    Spacer().frame(height: 6)
+                } else if Self.looksLikeHeading(trimmed) {
+                    Text(trimmed)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHeading(.h2)
+                } else {
+                    Text(line)
+                        .font(.body)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(A11y.scanDetailText)
+    }
+
+    static func looksLikeHeading(_ line: String) -> Bool {
+        guard line.count >= 2, line.count <= 60 else { return false }
+        guard !line.hasSuffix("."), !line.hasSuffix(","), !line.hasSuffix(";") else { return false }
+        let letters = line.filter(\.isLetter)
+        guard !letters.isEmpty else { return false }
+        if line.hasSuffix(":") { return true }
+        let upper = letters.filter(\.isUppercase).count
+        return Double(upper) / Double(letters.count) >= 0.7
     }
 
     private var confidenceLabel: String {
@@ -249,9 +412,32 @@ struct ScanDetailView: View {
 
     private var videoURL: URL? {
         guard scan.videoFileName != nil,
-              let url = try? ScanFiles.file("video.mov", id: scan.id),
+              let url = ScanFiles.existingFile("video.mov", id: scan.id),
               FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
+    }
+
+    private func beginEditing() {
+        guard scan.status == .ready else { return }
+        draftText = scan.plainText
+        editor.configure(scan: scan, context: modelContext)
+        isEditing = true
+    }
+
+    private func finishEditing() {
+        let newText = draftText
+        isEditing = false
+        guard scan.status == .ready else { return }
+        editor.configure(scan: scan, context: modelContext)
+        editor.setText(newText)
+        editRevision += 1
+    }
+
+    private func reread() {
+        isEditing = false
+        Task {
+            await ProcessingCoordinator.shared.reprocess(id: scan.id)
+        }
     }
 
     private func copy() {
@@ -293,8 +479,10 @@ struct ScanDetailView: View {
             onDelete()
             return
         }
+        ProcessingCoordinator.shared.cancel(id: scan.id)
         SpotlightIndexer.remove(scan.id)
         ScanFiles.remove(id: scan.id)
+        ThumbnailCache.shared.removeAll()
         modelContext.delete(scan)
         try? modelContext.save()
         Haptics.success()
@@ -302,9 +490,58 @@ struct ScanDetailView: View {
     }
 }
 
+/// Owns the detail screen's undo stack and writes edited text back to the
+/// scan, refreshing the title fallback and Spotlight entry.
+@MainActor
+final class ScanTextEditController {
+    let undoManager = UndoManager()
+    private weak var scan: ScanRecord?
+    private var context: ModelContext?
+
+    func configure(scan: ScanRecord, context: ModelContext) {
+        self.scan = scan
+        self.context = context
+    }
+
+    func setText(_ newText: String) {
+        guard let scan else { return }
+        let oldText = scan.plainText
+        guard oldText != newText else { return }
+        apply(newText, to: scan)
+        undoManager.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                target.setText(oldText)
+            }
+        }
+        undoManager.setActionName("Edit Text")
+    }
+
+    private func apply(_ text: String, to scan: ScanRecord) {
+        let oldText = scan.plainText
+        let oldTitle = scan.title
+        let oldFallback = ScanWork.fallbackTitle(from: oldText)
+        let newFallback = ScanWork.fallbackTitle(from: text)
+        scan.plainText = text
+        if oldTitle == oldFallback || oldTitle.hasPrefix("Scan ") || oldTitle == "Reading…" {
+            scan.title = newFallback
+        }
+        try? context?.save()
+        SpotlightIndexer.index(scan)
+        Haptics.success()
+    }
+}
+
 struct ShareFile: Identifiable {
     let id = UUID()
-    let url: URL
+    let shareValue: Any
+
+    init(url: URL) {
+        shareValue = url
+    }
+
+    init(text: String) {
+        shareValue = text
+    }
 }
 
 struct ActivityShare: UIViewControllerRepresentable {

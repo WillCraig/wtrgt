@@ -154,6 +154,73 @@ struct TextMergerTests {
         let decoded = try JSONDecoder().decode(Transcript.self, from: data)
         #expect(decoded == transcript)
     }
+
+    @Test func incrementalMergerMatchesFullMergeAcrossFrames() {
+        var frames: [[TextFragment]] = []
+        for frame in 0..<24 {
+            let shift = Double(frame) * 0.003
+            var items = [
+                fragment("Invoice 1042", confidence: 0.80 + Double(frame % 5) * 0.03, x: 0.10 + shift, y: 0.12, width: 0.4, frame: frame),
+                fragment("Bolts M8 x 40", confidence: 0.9, x: 0.10 + shift, y: 0.22, width: 0.45, frame: frame),
+                fragment("Total 40", confidence: 0.95, x: 0.10 + shift, y: 0.32, width: 0.3, frame: frame),
+            ]
+            if frame.isMultiple(of: 6) {
+                items.append(fragment("Right column note", x: 0.62, y: 0.22, width: 0.3, frame: frame))
+            }
+            frames.append(items)
+        }
+        let all = frames.flatMap { $0 }
+        let expected = merger.merge(all)
+        var incremental = IncrementalTextMerger()
+        var actual = Transcript.empty
+        for frame in frames {
+            actual = incremental.absorb(frame)
+        }
+        #expect(actual.plainText == expected.plainText)
+        #expect(actual.blocks.map(\.text) == expected.blocks.map(\.text))
+        #expect(actual.blocks.map(\.frameIndexes) == expected.blocks.map(\.frameIndexes))
+        #expect(abs(actual.averageConfidence - expected.averageConfidence) < 0.0001)
+    }
+
+    @Test func incrementalMergerProcessesOnlyNewFragmentsOnLongHistory() {
+        // 480 fragments is the live capture history cap. Full merge repeats
+        // work proportional to the whole history on every frame; incremental
+        // absorption touches each fragment once.
+        var frames: [[TextFragment]] = []
+        for frame in 0..<20 {
+            var items: [TextFragment] = []
+            for line in 0..<24 {
+                items.append(
+                    fragment(
+                        "Line \(line) reading \(line * 100 + frame % 7)",
+                        x: 0.08 + Double(frame) * 0.001,
+                        y: 0.02 + Double(line) * 0.04,
+                        width: 0.5,
+                        frame: frame
+                    )
+                )
+            }
+            frames.append(items)
+        }
+        let all = frames.flatMap { $0 }
+        #expect(all.count == 480)
+
+        var incremental = IncrementalTextMerger()
+        for frame in frames {
+            _ = incremental.absorb(frame)
+        }
+        let transcript = incremental.transcript()
+        #expect(incremental.processedFragmentCount == 480)
+        // Re-running the full merge on every frame touches this many
+        // fragments in total; incremental absorption touches each once.
+        let fullRebuildWork = frames.enumerated().reduce(0) { partial, pair in
+            partial + pair.element.count * (pair.offset + 1)
+        }
+        #expect(fullRebuildWork == 5040)
+        #expect(incremental.processedFragmentCount == all.count)
+        #expect(incremental.processedFragmentCount * 10 < fullRebuildWork)
+        #expect(transcript.plainText == merger.merge(all).plainText)
+    }
 }
 
 @Suite("Reading order")
@@ -258,6 +325,42 @@ struct TableMarkdownTests {
         let combined = TranscriptAssembly.appendingNovelTables(body: "Hello", tables: [table])
         #expect(combined.contains("Hello"))
         #expect(combined.contains("| Bolts | 3 |"))
+    }
+
+    @Test func repeatedTablesAreDeduplicatedAndAppendedOnce() {
+        let table = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"]])
+        let noisy = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"]])
+        let combined = TranscriptAssembly.appendingNovelTables(
+            body: "Hello",
+            tables: [table, table, noisy, table]
+        )
+        let occurrences = combined.components(separatedBy: "| Bolts | 3 |").count - 1
+        #expect(occurrences == 1)
+    }
+
+    @Test func dedupeKeepsTheRichestGrid() {
+        let sparse = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"]])
+        let rich = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"], ["Nuts", "5"]])
+        let deduped = TableMarkdown.deduplicated([sparse, rich, sparse])
+        #expect(deduped.count == 1)
+        #expect(deduped.first?.rows.count == 3)
+    }
+
+    @Test func tableCellsAlreadyInBodyAreMatchedByTokensNotExactSubstring() {
+        let table = TableGrid(rows: [["Part", "Qty"], ["M8-40", "3"]])
+        // Body reads the hyphen as a space and splits the word differently.
+        let body = "Part Qty\nM8 40 3"
+        let combined = TranscriptAssembly.appendingNovelTables(body: body, tables: [table])
+        #expect(combined == body)
+    }
+
+    @Test func secondNearDuplicateTableIsNotAppendedAfterFirst() {
+        let first = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"]])
+        let second = TableGrid(rows: [["Name", "Qty"], ["Bolts", "3"], ["Washers", "2"]])
+        let combined = TranscriptAssembly.appendingNovelTables(body: "Hello", tables: [first, second])
+        let occurrences = combined.components(separatedBy: "| Name | Qty |").count - 1
+        #expect(occurrences == 1)
+        #expect(combined.contains("| Washers | 2 |"))
     }
 }
 
@@ -447,6 +550,92 @@ struct ExportTests {
         #expect(String(decoding: data, as: UTF8.self).hasPrefix("%PDF-1."))
         let plain = DocumentExporter.export(empty, as: .plainText)
         #expect(String(decoding: plain, as: UTF8.self).contains("confidence 0%"))
+    }
+}
+
+@Suite("Diagnostics persistence")
+struct DiagnosticsFileStoreTests {
+    @Test func savesAndListsPayloadsOnDisk() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-diagnostics-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let metric = Data(#"{"applicationLaunchMetrics":{"totalTime":1.2}}"#.utf8)
+        let diagnostic = Data(#"{"crashDiagnostics":[{"exceptionType":"EXC_BAD_ACCESS"}]}"#.utf8)
+        let first = try DiagnosticsFileStore.save(
+            kind: "metric",
+            json: metric,
+            at: Date(timeIntervalSince1970: 100),
+            root: root
+        )
+        let second = try DiagnosticsFileStore.save(
+            kind: "diagnostic",
+            json: diagnostic,
+            at: Date(timeIntervalSince1970: 200),
+            root: root
+        )
+
+        let entries = DiagnosticsFileStore.entries(root: root)
+        #expect(entries.count == 2)
+        #expect(entries.first?.fileName == second.fileName)
+        #expect(entries.last?.fileName == first.fileName)
+        #expect(entries.contains { $0.kind == "diagnostic" && $0.byteCount == diagnostic.count })
+    }
+
+    @Test func combinedExportContainsEveryPayload() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wtrgt-diagnostics-export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try DiagnosticsFileStore.save(
+            kind: "metric",
+            json: Data(#"{"metric":true}"#.utf8),
+            root: root
+        )
+        try DiagnosticsFileStore.save(
+            kind: "diagnostic",
+            json: Data(#"{"hang":true}"#.utf8),
+            root: root
+        )
+
+        let combined = try DiagnosticsFileStore.combinedJSON(root: root)
+        let text = String(decoding: combined, as: UTF8.self)
+        #expect(text.contains("\"metric\""))
+        #expect(text.contains("\"hang\""))
+        let object = try JSONSerialization.jsonObject(with: combined) as? [String: Any]
+        let payloads = object?["payloads"] as? [[String: Any]]
+        #expect(payloads?.count == 2)
+
+        DiagnosticsFileStore.removeAll(root: root)
+        #expect(DiagnosticsFileStore.entries(root: root).isEmpty)
+    }
+}
+
+@Suite("Script support")
+struct ScriptSupportTests {
+    @Test func warnsWhenLatinLanguageSeesJapanese() {
+        let text = "請求書 合計金額 四千円 お支払い期限 来月末日"
+        let warning = ScriptSupport.unsupportedScriptWarning(for: text, languageIdentifiers: ["en-US"])
+        #expect(warning != nil)
+        #expect(warning?.contains("Japanese") == true)
+    }
+
+    @Test func doesNotWarnWhenLanguageMatchesScript() {
+        let text = "請求書 合計金額 四千円 お支払い期限 来月末日"
+        #expect(ScriptSupport.unsupportedScriptWarning(for: text, languageIdentifiers: ["ja-JP"]) == nil)
+    }
+
+    @Test func doesNotWarnForShortOrLatinText() {
+        #expect(ScriptSupport.unsupportedScriptWarning(for: "Total 40", languageIdentifiers: ["en-US"]) == nil)
+        #expect(ScriptSupport.unsupportedScriptWarning(for: "Привет", languageIdentifiers: ["en-US"]) == nil)
+    }
+
+    @Test func warnsForRussianTextReadAsEnglish() {
+        let text = "Счёт на оплату № 1042 от двенадцатого декабря"
+        let warning = ScriptSupport.unsupportedScriptWarning(for: text, languageIdentifiers: ["en-US"])
+        #expect(warning?.contains("Cyrillic") == true)
     }
 }
 

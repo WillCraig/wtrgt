@@ -365,7 +365,7 @@
 				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
-			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
+			shellScript = "cd \"$SRCROOT\" || exit 1; BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
 		};
 		0000000000000000000000F6 /* Stamp Version */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -377,7 +377,7 @@
 				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
-			shellScript = "BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
+			shellScript = "cd \"$SRCROOT\" || exit 1; BUN=$(command -v bun 2>/dev/null || echo \"$HOME/.bun/bin/bun\"); VERSION=$(\"$BUN\" scripts/version.ts --print); BUILD_NUMBER=$(\"$BUN\" scripts/version.ts --print-build-number); PLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"; echo \"Stamping $PLIST with $VERSION ($BUILD_NUMBER)\"; /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString \\\"$VERSION\\\"\" \"$PLIST\" && /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion \\\"$BUILD_NUMBER\\\"\" \"$PLIST\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -446,7 +446,7 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -469,7 +469,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;

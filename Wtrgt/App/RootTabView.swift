@@ -1,4 +1,5 @@
 import CoreSpotlight
+import SwiftData
 import SwiftUI
 import WtrgtKit
 
@@ -45,5 +46,6 @@ struct RootTabView: View {
             router.tab = .library
             router.spotlightScanID = id
         }
+        .background(SceneSizeConfigurator().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }

@@ -2,7 +2,7 @@
 
 wtrgt turns a video of a page — one you record or one you already have — into clean, selectable text, a short summary, and a searchable library. It is built for people who want the words out of a document they filmed: receipts, invoices, notes on a whiteboard, a page in a book. Recognition, cleanup, and storage all stay on the iPhone.
 
-- **Platforms:** iPhone only, iOS 26 or later. There is no iPad or Mac app.
+- **Platforms:** iPhone and iPad, iOS 26 or later. Universal layout adapts to compact and regular widths, orientation changes, iPad multitasking and free-form windows; there is no Mac app.
 - **Status:** in development (version 1.0). No App Store or TestFlight release is set up in this repository.
 
 ## Features
@@ -24,10 +24,15 @@ wtrgt turns a video of a page — one you record or one you already have — int
 
 - Frames are read on device: a quick pass while you record, then a thorough pass over the whole saved video.
 - Repeated readings of the same line collapse into one, keeping the best-confidence version. Numbers that disagree stay separate, so an invoice number is not "corrected" into the wrong one.
+- The live transcript absorbs each new frame incrementally instead of rebuilding the whole merge history, so the overlay stays responsive during recording.
+- Recognition language follows the device's preferred languages by default and can be set explicitly in **Settings**; the accurate pass can detect the page language automatically. A scan records the language used and warns when the text looks like a script the selected language cannot read.
 - Text comes back in reading order: top to bottom, left column before right on a two-column page, with paragraph breaks where the page has them.
 - Tables are detected and appended as Markdown when their cells are not already in the text.
 - A scan can resume after being interrupted: progress is checkpointed, and a background task, the Live Activity, or the next launch can finish an unfinished read.
-- Each scan ends with a title (taken from the first line if the model isn't used), a thumbnail, and an average confidence percentage.
+- Each scan ends with a title (taken from the first line if the model isn't used), a thumbnail, and an average confidence percentage. Library rows render a cached, downsampled thumbnail instead of decoding the full stored JPEG.
+- Tables are deduplicated table-to-table and against already-appended output, keeping the richest grid and bounding checkpoint size.
+- A failed read that can be retried offers **Retry** on the detail screen and reuses the video already copied into the app; permanent failures such as a missing video track do not offer a dead-end button.
+- Deleting a scan while it is still reading cancels the read and prevents the deleted scan's folder or Spotlight entry from being recreated.
 
 ### On-device cleanup (Apple Intelligence)
 
@@ -39,6 +44,9 @@ wtrgt turns a video of a page — one you record or one you already have — int
 ### Library
 
 - A list of scans with thumbnail, title, date, and source (Camera, Photos, Files), including a "Reading" state for scans still processing.
+- **Edit** the recognized text on a finished scan, then **Done** to save; edits refresh the title fallback and Spotlight index, and **Undo**/**Redo** are available from the detail screen's undo stack. Editing is blocked while a read is still running.
+- **Re-read video** in the export menu re-runs recognition with the current language setting.
+- The finished transcript is exposed to VoiceOver as individual paragraphs, with heading traits on heading-like lines and a labeled summary card; the live transcript supplies its text as the accessibility value and announces new lines at a throttled rate.
 - **Search** tab matches title, body text, and summary.
 - **Copy text** to the clipboard in one tap.
 - **Export** to plain text, Markdown, or PDF through the system share sheet.
@@ -51,6 +59,8 @@ wtrgt turns a video of a page — one you record or one you already have — int
 - **Control Center** control named "Start capture" that opens the camera.
 - **Live Activity** with progress while a long video is read, including a Dynamic Island presentation.
 - Accessibility identifiers and VoiceOver labels on the controls the UI tests drive.
+- **Settings** (gear in the Library toolbar) holds recognition language, diagnostics export, and Send Feedback with app version, build, iOS version, and device model prefilled in the share sheet.
+- **MetricKit** metrics and diagnostics are received at launch through `MXMetricManager` and stored locally as JSON (no automatic upload); export them from Settings when you choose to share.
 
 ### Privacy
 
@@ -106,7 +116,13 @@ wtrgt turns a video of a page — one you record or one you already have — int
 
 Requires Xcode 26 or newer. Open `Wtrgt.xcodeproj`, choose the **Wtrgt** scheme, and run on an iPhone simulator or device. The bundle identifier is `com.willcraig.wtrgt`; the Home Screen name is **wtrgt**.
 
-Package tests (merge, reading order, tables, export, PDF) need only a Swift 6.2 toolchain and run anywhere, including Linux:
+The version and Apple build number are computed from git (see `AGENTS.md`). Before building locally with Xcode or `xcodebuild`, generate the version config:
+
+```sh
+bun scripts/version.ts --emit-xcconfig
+```
+
+Package tests (merge, reading order, tables, scripts, diagnostics persistence, export, PDF) need only a Swift 6.2 toolchain and run anywhere, including Linux:
 
 ```sh
 cd WtrgtCore
@@ -142,6 +158,15 @@ The library UI test launches with `--wtrgt-seed-library`, which inserts two fixe
 - `Wtrgt` — the SwiftUI app
 - `WtrgtWidgets` — Control Center control and the processing Live Activity
 - `WtrgtUITests` — record, import, and library journeys
+
+## Diagnostics and feedback
+
+wtrgt stays local-only, so diagnostics use first-party Apple tools only and never upload automatically:
+
+- **On device:** a MetricKit subscriber (`MXMetricManager`) is registered at launch. Metric and diagnostic payload JSON is saved in the app's `Application Support/Diagnostics` folder; **Settings → Export diagnostics** shares a combined JSON file through the system share sheet. In Xcode, use **Debug → Simulate MetricKit Payloads** to deliver a test payload, then check Settings.
+- **Send Feedback:** **Settings → Send feedback** opens the share sheet with app version, build, iOS version, and device model prefilled.
+- **dSYMs:** Release builds use `DEBUG_INFORMATION_FORMAT = dwarf-with-dsym`, so TestFlight/archive uploads include dSYMs for symbolication in Xcode Organizer and App Store Connect.
+- **Where to look:** App Store Connect → Analytics for downloads, retention, and crashes; TestFlight for beta feedback and crash reports; Xcode → Window → Organizer for crashes, hangs, and energy. To receive user crash and analytics data from TestFlight/App Store builds, users enable **Settings → Privacy & Security → Analytics & Improvements → Share with App Developers**.
 
 Design notes and the pipeline diagram: [docs/DESIGN.md](docs/DESIGN.md).
 

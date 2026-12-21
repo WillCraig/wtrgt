@@ -10,7 +10,26 @@ public struct TextMerger: Sendable {
     }
 
     public func merge(_ fragments: [TextFragment]) -> Transcript {
-        let usable = fragments
+        let usable = TextMerger.usableFragments(fragments)
+        guard !usable.isEmpty else { return .empty }
+
+        var tracks: [Track] = []
+        for fragment in usable {
+            if let index = TextMerger.bestTrackIndex(for: fragment, in: tracks, options: options) {
+                tracks[index].absorb(fragment)
+            } else {
+                tracks.append(Track(fragment: fragment))
+            }
+        }
+        let collapsed = TextMerger.dedupe(
+            tracks.map { $0.makeBlock(threshold: options.similarityThreshold) },
+            options: options
+        )
+        return ReadingOrder.arrange(collapsed, columnGap: options.columnGap)
+    }
+
+    static func usableFragments(_ fragments: [TextFragment]) -> [TextFragment] {
+        fragments
             .filter { !TextSimilarity.normalize($0.text).isEmpty }
             .sorted { lhs, rhs in
                 if lhs.frameIndex != rhs.frameIndex { return lhs.frameIndex < rhs.frameIndex }
@@ -19,21 +38,13 @@ public struct TextMerger: Sendable {
                 }
                 return lhs.bounds.x < rhs.bounds.x
             }
-        guard !usable.isEmpty else { return .empty }
-
-        var tracks: [Track] = []
-        for fragment in usable {
-            if let index = bestTrackIndex(for: fragment, in: tracks) {
-                tracks[index].absorb(fragment)
-            } else {
-                tracks.append(Track(fragment: fragment))
-            }
-        }
-        let collapsed = dedupe(tracks.map { $0.makeBlock(threshold: options.similarityThreshold) })
-        return ReadingOrder.arrange(collapsed, columnGap: options.columnGap)
     }
 
-    private func bestTrackIndex(for fragment: TextFragment, in tracks: [Track]) -> Int? {
+    static func bestTrackIndex(
+        for fragment: TextFragment,
+        in tracks: [Track],
+        options: MergeOptions
+    ) -> Int? {
         var best: (index: Int, score: Double)?
         for (index, track) in tracks.enumerated() {
             let gap = fragment.frameIndex - track.lastFrame
@@ -55,11 +66,11 @@ public struct TextMerger: Sendable {
         return best?.index
     }
 
-    private func dedupe(_ blocks: [TextBlock]) -> [TextBlock] {
+    static func dedupe(_ blocks: [TextBlock], options: MergeOptions) -> [TextBlock] {
         var kept: [TextBlock] = []
         let ordered = blocks.sorted { ($0.frameIndexes.first ?? 0) < ($1.frameIndexes.first ?? 0) }
         for block in ordered {
-            if let index = kept.firstIndex(where: { shouldCollapse($0, block) }) {
+            if let index = kept.firstIndex(where: { shouldCollapse($0, block, options: options) }) {
                 kept[index] = prefer(kept[index], over: block)
             } else {
                 kept.append(block)
@@ -68,7 +79,11 @@ public struct TextMerger: Sendable {
         return kept
     }
 
-    private func shouldCollapse(_ existing: TextBlock, _ candidate: TextBlock) -> Bool {
+    private static func shouldCollapse(
+        _ existing: TextBlock,
+        _ candidate: TextBlock,
+        options: MergeOptions
+    ) -> Bool {
         if TextSimilarity.digitTokens(existing.text) != TextSimilarity.digitTokens(candidate.text) {
             return false
         }
@@ -89,7 +104,7 @@ public struct TextMerger: Sendable {
         return overlap >= 0.7 && (left.contains(right) || right.contains(left))
     }
 
-    private func prefer(_ existing: TextBlock, over candidate: TextBlock) -> TextBlock {
+    private static func prefer(_ existing: TextBlock, over candidate: TextBlock) -> TextBlock {
         let left = TextSimilarity.normalize(existing.text)
         let right = TextSimilarity.normalize(candidate.text)
         let longer = left.count >= right.count ? existing : candidate
@@ -118,7 +133,54 @@ public struct TextMerger: Sendable {
     }
 }
 
-private struct Track {
+/// Keeps track state across frames so the live transcript only absorbs the
+/// newest frame's fragments instead of rebuilding every track from history.
+/// Produces the same transcript as `TextMerger.merge` for the same stream of
+/// fragments, without re-running similarity work on old fragments.
+public struct IncrementalTextMerger: Sendable {
+    public var options: MergeOptions
+    private var tracks: [Track] = []
+    public private(set) var processedFragmentCount = 0
+
+    public init(options: MergeOptions = .standard) {
+        self.options = options
+    }
+
+    public var isEmpty: Bool { tracks.isEmpty }
+
+    public mutating func reset() {
+        tracks.removeAll()
+        processedFragmentCount = 0
+    }
+
+    /// Absorbs the fragments from the newest frame and returns the current
+    /// transcript in reading order.
+    @discardableResult
+    public mutating func absorb(_ fragments: [TextFragment]) -> Transcript {
+        let usable = TextMerger.usableFragments(fragments)
+        for fragment in usable {
+            processedFragmentCount += 1
+            if let index = TextMerger.bestTrackIndex(for: fragment, in: tracks, options: options) {
+                tracks[index].absorb(fragment)
+            } else {
+                tracks.append(Track(fragment: fragment))
+            }
+        }
+        return transcript()
+    }
+
+    /// Returns the current transcript without absorbing new fragments.
+    public func transcript() -> Transcript {
+        guard !tracks.isEmpty else { return .empty }
+        let collapsed = TextMerger.dedupe(
+            tracks.map { $0.makeBlock(threshold: options.similarityThreshold) },
+            options: options
+        )
+        return ReadingOrder.arrange(collapsed, columnGap: options.columnGap)
+    }
+}
+
+struct Track: Sendable {
     var fragments: [TextFragment]
     var bounds: NormalizedRect
     var lastFrame: Int

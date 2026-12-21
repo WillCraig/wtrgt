@@ -15,8 +15,11 @@ final class CaptureSession: NSObject, @unchecked Sendable {
     private var device: AVCaptureDevice?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
+    private var captureRotationObservation: NSKeyValueObservation?
+    private var captureAngle: CGFloat = 0
     private var observers: [NSObjectProtocol] = []
     private weak var previewLayer: AVCaptureVideoPreviewLayer?
+    private weak var coordinatorPreviewLayer: AVCaptureVideoPreviewLayer?
     private var configured = false
     private var frameCounter = 0
     private let lock = NSLock()
@@ -89,23 +92,63 @@ final class CaptureSession: NSObject, @unchecked Sendable {
         preview.session = session
         preview.videoGravity = .resizeAspectFill
         previewLayer = preview
-        guard let device else { return }
+        installRotationCoordinatorIfNeeded()
+    }
+
+    /// Creates the rotation coordinator once a device and preview layer both
+    /// exist. `attach` can run before the session is configured on a cold
+    /// start, so `configureIfNeeded` calls this again after setting `device`.
+    private func installRotationCoordinatorIfNeeded() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.installRotationCoordinatorIfNeeded()
+            }
+            return
+        }
+        guard let device, let preview = previewLayer else { return }
+        if rotationCoordinator != nil, coordinatorPreviewLayer === preview {
+            return
+        }
+        rotationObservation?.invalidate()
+        captureRotationObservation?.invalidate()
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
         rotationCoordinator = coordinator
+        coordinatorPreviewLayer = preview
+        lock.lock()
+        captureAngle = coordinator.videoRotationAngleForHorizonLevelCapture
+        lock.unlock()
         rotationObservation = coordinator.observe(
             \.videoRotationAngleForHorizonLevelPreview,
             options: [.initial, .new]
         ) { [weak self] coordinator, _ in
             let angle = coordinator.videoRotationAngleForHorizonLevelPreview
             DispatchQueue.main.async {
-                guard let connection = self?.previewLayer?.connection,
-                      connection.isVideoRotationAngleSupported(angle) else { return }
-                connection.videoRotationAngle = angle
+                self?.applyPreviewAngle(angle)
             }
         }
+        captureRotationObservation = coordinator.observe(
+            \.videoRotationAngleForHorizonLevelCapture,
+            options: [.initial, .new]
+        ) { [weak self] coordinator, _ in
+            let angle = coordinator.videoRotationAngleForHorizonLevelCapture
+            guard let self else { return }
+            self.lock.lock()
+            self.captureAngle = angle
+            self.lock.unlock()
+            self.sessionQueue.async {
+                self.applyCaptureAngle()
+            }
+        }
+        applyPreviewAngle(coordinator.videoRotationAngleForHorizonLevelPreview)
         sessionQueue.async {
             self.applyCaptureAngle()
         }
+    }
+
+    private func applyPreviewAngle(_ angle: CGFloat) {
+        guard let connection = previewLayer?.connection,
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
     }
 
     private func authorizationGranted() async -> Bool {
@@ -151,12 +194,17 @@ final class CaptureSession: NSObject, @unchecked Sendable {
         session.addOutput(movieOutput)
         configured = true
         observeInterruptions()
+        DispatchQueue.main.async { [weak self] in
+            self?.installRotationCoordinatorIfNeeded()
+        }
         logger.info("Capture session configured")
         return nil
     }
 
     private func applyCaptureAngle() {
-        let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture ?? 0
+        lock.lock()
+        let angle = captureAngle
+        lock.unlock()
         for output in [movieOutput as AVCaptureOutput, videoOutput] {
             guard let connection = output.connection(with: .video),
                   connection.isVideoRotationAngleSupported(angle) else { continue }

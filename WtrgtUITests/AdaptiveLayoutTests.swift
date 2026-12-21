@@ -150,6 +150,51 @@ final class AdaptiveLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testRegularWidthStateSurvivesRotationAndDetailIsSideBySide() throws {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+
+        let app = XCUIApplication()
+        app.launchArguments = [UITestFixtures.seedArgument, UITestFixtures.seedVideoArgument]
+        app.launch()
+
+        let window = app.windows.firstMatch.frame
+        guard window.width >= 700 else {
+            throw XCTSkip("Regular-width state test requires an iPad or wide window (window: \(window)).")
+        }
+
+        let invoice = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.invoiceID)].firstMatch
+        XCTAssertTrue(invoice.waitForExistence(timeout: 10), "Seeded invoice missing:\n\(app.debugDescription)")
+        invoice.tap()
+        let metadata = app.descendants(matching: .any)[A11y.scanDetailMetadata].firstMatch
+        assertWithinWindow(metadata, in: app, label: "Portrait detail metadata", timeout: 10)
+        XCTAssertTrue(invoice.exists, "Sidebar row disappeared while detail was open")
+
+        rotateAndWait(to: .landscapeLeft, in: app)
+        assertWithinWindow(metadata, in: app, label: "Landscape detail metadata", timeout: 10)
+        assertWithinWindow(invoice, in: app, label: "Landscape sidebar row", timeout: 10)
+
+        // Wide detail with a video and summary should put video and text side by side.
+        let videoRow = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.videoID)].firstMatch
+        XCTAssertTrue(videoRow.waitForExistence(timeout: 10))
+        videoRow.tap()
+        let video = app.descendants(matching: .any)["Recorded video"].firstMatch
+        let text = app.descendants(matching: .any)[A11y.scanDetailText].firstMatch
+        assertWithinWindow(video, in: app, label: "Landscape recorded video", timeout: 10)
+        assertScrollableTextWithinWindow(text, in: app, label: "Landscape scan text", timeout: 10)
+        XCTAssertLessThanOrEqual(
+            video.frame.maxX,
+            text.frame.minX + 2,
+            "Video and text should be side by side at wide regular width (video: \(video.frame), text: \(text.frame))"
+        )
+        XCTAssertLessThanOrEqual(text.frame.width, 730, "Text line length should stay readable at wide width")
+
+        rotateAndWait(to: .portrait, in: app)
+        assertWithinWindow(metadata, in: app, label: "Returned portrait metadata", timeout: 10)
+        XCTAssertTrue(app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.videoID)].firstMatch.exists)
+    }
+
+    @MainActor
     private func assertKeyScreensInCurrentOrientation(in app: XCUIApplication, context: String) {
         let invoice = app.descendants(matching: .any)[A11y.scanRow(UITestFixtures.invoiceID)].firstMatch
         let modelButton = app.buttons[A11y.modelButton].firstMatch

@@ -22,13 +22,17 @@ enum VisionTextRecognizer {
         frameIndex: Int,
         timestamp: Double,
         level: Level,
-        includeTables: Bool
+        includeTables: Bool,
+        recognitionLanguages: [Locale.Language] = RecognitionLanguagePolicy.configuredLanguages,
+        automaticallyDetectsLanguage: Bool = RecognitionLanguagePolicy.isAutomatic
     ) async -> FrameRead {
         let geometric = (try? await recognizeText(
             image: image,
             frameIndex: frameIndex,
             timestamp: timestamp,
-            level: level
+            level: level,
+            recognitionLanguages: recognitionLanguages,
+            automaticallyDetectsLanguage: automaticallyDetectsLanguage
         )) ?? []
         if !geometric.isEmpty && !includeTables {
             return FrameRead(fragments: geometric, tables: [])
@@ -50,11 +54,19 @@ enum VisionTextRecognizer {
         image: CGImage,
         frameIndex: Int,
         timestamp: Double,
-        level: Level
+        level: Level,
+        recognitionLanguages: [Locale.Language],
+        automaticallyDetectsLanguage: Bool
     ) async throws -> [TextFragment] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = level == .fast ? .fast : .accurate
         request.usesLanguageCorrection = level == .accurate
+        if !recognitionLanguages.isEmpty {
+            request.recognitionLanguages = recognitionLanguages
+        }
+        // Automatic detection is only worth it on the accurate pass, which
+        // can afford the extra work; the fast live pass uses the chosen list.
+        request.automaticallyDetectsLanguage = automaticallyDetectsLanguage && level == .accurate
         let observations = try await request.perform(on: image)
         let size = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
         guard size.width > 0, size.height > 0 else { return [] }
