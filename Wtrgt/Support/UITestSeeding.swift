@@ -8,6 +8,8 @@ enum UITestSeeding {
         guard ProcessInfo.processInfo.arguments.contains(UITestFixtures.seedArgument) else { return }
         delete(UITestFixtures.invoiceID, in: context)
         delete(UITestFixtures.notesID, in: context)
+        delete(UITestFixtures.videoID, in: context)
+        delete(UITestFixtures.failedID, in: context)
         context.insert(
             ScanRecord(
                 id: UITestFixtures.invoiceID,
@@ -28,7 +30,6 @@ enum UITestSeeding {
             )
         )
         if ProcessInfo.processInfo.arguments.contains(UITestFixtures.seedVideoArgument) {
-            delete(UITestFixtures.videoID, in: context)
             let hasVideo = writeFixtureVideo(id: UITestFixtures.videoID)
             context.insert(
                 ScanRecord(
@@ -40,6 +41,23 @@ enum UITestSeeding {
                     averageConfidence: 0.93,
                     sourceRaw: ScanSource.camera.rawValue,
                     statusRaw: ScanStatus.ready.rawValue,
+                    videoFileName: hasVideo ? "video.mov" : nil,
+                    durationSeconds: 3
+                )
+            )
+        }
+        if ProcessInfo.processInfo.arguments.contains(UITestFixtures.seedFailedArgument) {
+            let hasVideo = writeFixtureVideo(id: UITestFixtures.failedID)
+            context.insert(
+                ScanRecord(
+                    id: UITestFixtures.failedID,
+                    title: UITestFixtures.failedTitle,
+                    createdAt: Date().addingTimeInterval(-300),
+                    plainText: "",
+                    sourceRaw: ScanSource.camera.rawValue,
+                    statusRaw: ScanStatus.failed.rawValue,
+                    failureMessage: "The camera was interrupted.",
+                    failureRetryable: true,
                     videoFileName: hasVideo ? "video.mov" : nil,
                     durationSeconds: 3
                 )

@@ -25,11 +25,13 @@ final class CaptureModel {
     var startedAt: Date?
 
     private let session = CaptureSession()
-    private var fragments: [TextFragment] = []
+    private var incrementalMerger = IncrementalTextMerger()
     private var nextFrameIndex = 0
     private var recognition: Task<Void, Never>?
     private var recognitionBusy = false
     private var handlersInstalled = false
+    private var lastAnnouncedLine = ""
+    private var lastAnnouncementDate = Date.distantPast
 
     var previewSession: AVCaptureSession { session.session }
 
@@ -40,6 +42,17 @@ final class CaptureModel {
     }
 
     func activate() async {
+        if ProcessInfo.processInfo.arguments.contains(UITestFixtures.seedTranscriptArgument) {
+            phase = .recording
+            startedAt = .now
+            transcript = Transcript(
+                blocks: [],
+                lines: ["Quarterly invoice", "Total 40"],
+                plainText: "Quarterly invoice\nTotal 40",
+                averageConfidence: 0.92
+            )
+            return
+        }
         if phase == .ready || phase == .recording {
             session.start()
             return
@@ -114,9 +127,11 @@ final class CaptureModel {
         case .ready:
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wtrgt-\(UUID().uuidString).mov")
-            fragments.removeAll()
+            incrementalMerger.reset()
             highlights.removeAll()
             transcript = .empty
+            lastAnnouncedLine = ""
+            lastAnnouncementDate = .distantPast
             nextFrameIndex = 0
             UIApplication.shared.isIdleTimerDisabled = true
             Haptics.recordStarted()
@@ -146,11 +161,8 @@ final class CaptureModel {
             )
             recognitionBusy = false
             guard !Task.isCancelled, phase == .recording else { return }
-            fragments.append(contentsOf: read.fragments)
-            if fragments.count > 480 {
-                fragments.removeFirst(fragments.count - 480)
-            }
-            transcript = TextMerger().merge(fragments)
+            transcript = incrementalMerger.absorb(read.fragments)
+            announceNewLineIfNeeded()
             highlights = read.fragments.map { fragment in
                 TextBlock(
                     id: fragment.id,
@@ -161,5 +173,16 @@ final class CaptureModel {
                 )
             }
         }
+    }
+
+    /// Posts a throttled VoiceOver announcement for the newest line instead
+    /// of talking over the user on every recognized frame.
+    private func announceNewLineIfNeeded() {
+        guard let newest = transcript.lines.last, !newest.isEmpty, newest != lastAnnouncedLine else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastAnnouncementDate) >= 3 else { return }
+        lastAnnouncedLine = newest
+        lastAnnouncementDate = now
+        UIAccessibility.post(notification: .announcement, argument: newest)
     }
 }

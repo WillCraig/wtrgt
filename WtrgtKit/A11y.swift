@@ -31,6 +31,20 @@ public enum A11y {
     public static let modelStudio = "model.studio"
     public static let modelDone = "model.done"
     public static let modelPrepare = "model.prepare"
+    public static let settingsButton = "library.settings"
+    public static let settings = "settings.root"
+    public static let settingsDone = "settings.done"
+    public static let recognitionLanguagePicker = "settings.recognitionLanguage"
+    public static let exportDiagnostics = "settings.exportDiagnostics"
+    public static let sendFeedback = "settings.sendFeedback"
+    public static let editScan = "scan.edit"
+    public static let doneEditing = "scan.edit.done"
+    public static let undoEdit = "scan.edit.undo"
+    public static let redoEdit = "scan.edit.redo"
+    public static let retryScan = "scan.retry"
+    public static let rereadScan = "scan.reread"
+    public static let scanSummary = "scan.detail.summary"
+    public static let recognitionWarning = "scan.detail.recognitionWarning"
 }
 
 /// Fixed library rows created only when UI tests pass `--wtrgt-seed-library`.
@@ -39,6 +53,10 @@ public enum UITestFixtures {
     public static let compactSizeClassArgument = "--wtrgt-size-class-compact"
     public static let regularSizeClassArgument = "--wtrgt-size-class-regular"
     public static let seedVideoArgument = "--wtrgt-seed-video"
+    public static let seedTranscriptArgument = "--wtrgt-seed-transcript"
+    public static let seedFailedArgument = "--wtrgt-seed-failed"
+    public static let failedID = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+    public static let failedTitle = "Interrupted scan"
     public static let videoID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
     public static let videoTitle = "Warehouse walkthrough"
     public static let videoSummary = "Shelf labels from aisles 4 through 9, with two damaged pallets flagged near the loading dock."

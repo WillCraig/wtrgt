@@ -10,6 +10,8 @@ struct ScanDraft: Sendable {
     var duration: Double
     var thumbnailJPEG: Data?
     var cleanedWithModel: Bool
+    var recognitionLanguage: String
+    var recognitionWarning: String?
 }
 
 enum ScanWork {
@@ -17,6 +19,8 @@ enum ScanWork {
         url: URL,
         cleanup: Bool,
         summarize: Bool,
+        recognitionLanguages: [Locale.Language] = RecognitionLanguagePolicy.configuredLanguages,
+        automaticallyDetectsLanguage: Bool = RecognitionLanguagePolicy.isAutomatic,
         checkpoint: ScanCheckpoint?,
         checkpointURL: URL?,
         onProgress: @escaping @Sendable (Double, String) -> Void
@@ -45,13 +49,17 @@ enum ScanWork {
                 frameIndex: sample.frameIndex,
                 timestamp: sample.time,
                 level: .accurate,
-                includeTables: includeTables
+                includeTables: includeTables,
+                recognitionLanguages: recognitionLanguages,
+                automaticallyDetectsLanguage: automaticallyDetectsLanguage
             )
             if thumbnail == nil {
                 thumbnail = ScanFiles.jpegData(from: sample.image)
             }
             fragments.append(contentsOf: read.fragments)
-            tables.append(contentsOf: read.tables)
+            if includeTables, !read.tables.isEmpty {
+                tables = TableMarkdown.deduplicated(tables + read.tables)
+            }
             seen += 1
             let fraction = min(0.92, Double(seen) / Double(expected))
             onProgress(fraction, "Frame \(seen)")
@@ -77,6 +85,21 @@ enum ScanWork {
             cleanup: cleanup,
             summarize: summarize
         )
+        let languageIdentifiers = recognitionLanguages.map(\.maximalIdentifier)
+        let warning = automaticallyDetectsLanguage
+            ? nil
+            : ScriptSupport.unsupportedScriptWarning(
+                for: refined.text,
+                languageIdentifiers: languageIdentifiers
+            )
+        let languageLabel: String
+        if automaticallyDetectsLanguage {
+            languageLabel = "Automatic"
+        } else if let first = languageIdentifiers.first {
+            languageLabel = first
+        } else {
+            languageLabel = "Automatic"
+        }
         let title = refined.title ?? fallbackTitle(from: refined.text)
         onProgress(1, "Done")
         return ScanDraft(
@@ -86,11 +109,13 @@ enum ScanWork {
             averageConfidence: transcript.averageConfidence,
             duration: safeDuration,
             thumbnailJPEG: thumbnail,
-            cleanedWithModel: refined.usedModel
+            cleanedWithModel: refined.usedModel,
+            recognitionLanguage: languageLabel,
+            recognitionWarning: warning
         )
     }
 
-    private static func fallbackTitle(from text: String) -> String {
+    static func fallbackTitle(from text: String) -> String {
         let line = text
             .split(whereSeparator: \.isNewline)
             .first

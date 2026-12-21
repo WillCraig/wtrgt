@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TemporaryRecordingCleanup {
-    private static let exportExtensions: Set<String> = ["txt", "md", "pdf"]
+    private static let exportExtensions: Set<String> = ["txt", "md", "pdf", "json"]
 
     public static func isManagedTemporaryVideo(
         _ url: URL,

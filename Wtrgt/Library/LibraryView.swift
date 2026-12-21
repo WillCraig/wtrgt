@@ -26,6 +26,7 @@ struct LibraryView: View {
     @State private var showFiles = false
     @State private var importError: String?
     @State private var showModel = false
+    @State private var showSettings = false
     @State private var pendingDelete: UUID?
 
     var body: some View {
@@ -44,6 +45,9 @@ struct LibraryView: View {
         .modifier(LibrarySearch(enabled: mode == .search, query: $query))
         .sheet(isPresented: $showModel) {
             ModelStudioView()
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
         }
         .fileImporter(
             isPresented: $showFiles,
@@ -187,6 +191,15 @@ struct LibraryView: View {
         if mode == .browse {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityIdentifier(A11y.settingsButton)
+                .accessibilityLabel("Settings")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     showModel = true
                 } label: {
                     Image(systemName: "apple.intelligence")
@@ -264,8 +277,10 @@ struct LibraryView: View {
     }
 
     private func delete(_ scan: ScanRecord) {
+        ProcessingCoordinator.shared.cancel(id: scan.id)
         SpotlightIndexer.remove(scan.id)
         ScanFiles.remove(id: scan.id)
+        ThumbnailCache.shared.removeAll()
         modelContext.delete(scan)
         try? modelContext.save()
         Haptics.success()
@@ -289,6 +304,7 @@ private struct LibrarySearch: ViewModifier {
 struct ScanRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let scan: ScanRecord
+    @State private var loadedThumbnail: UIImage?
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -313,6 +329,21 @@ struct ScanRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+        .task(id: thumbnailTaskID) {
+            await loadThumbnail()
+        }
+    }
+
+    private var thumbnailTaskID: String {
+        "\(scan.id.uuidString)-\(scan.thumbnailFileName ?? "")"
+    }
+
+    private func loadThumbnail() async {
+        guard let name = scan.thumbnailFileName else {
+            loadedThumbnail = nil
+            return
+        }
+        loadedThumbnail = await ThumbnailCache.shared.image(id: scan.id, fileName: name)
     }
 
     @ViewBuilder
@@ -336,10 +367,7 @@ struct ScanRow: View {
 
     @ViewBuilder
     private var thumbnail: some View {
-        if let name = scan.thumbnailFileName,
-           let url = try? ScanFiles.file(name, id: scan.id),
-           let data = try? Data(contentsOf: url),
-           let image = UIImage(data: data) {
+        if let image = loadedThumbnail {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

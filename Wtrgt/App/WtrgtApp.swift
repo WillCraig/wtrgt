@@ -61,6 +61,10 @@ final class ScanStoreController {
 struct WtrgtApp: App {
     @State private var store = ScanStoreController()
 
+    init() {
+        DiagnosticsCenter.shared.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             if let container = store.container {

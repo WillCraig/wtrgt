@@ -85,6 +85,24 @@ public enum TextSimilarity {
         return previous[right.count]
     }
 
+    /// True when two normalized cells are the same words, tolerating small
+    /// spacing, punctuation, or glyph differences.
+    public static func cellsMatch(_ lhs: String, _ rhs: String) -> Bool {
+        let left = normalize(lhs)
+        let right = normalize(rhs)
+        if left == right { return true }
+        if left.isEmpty || right.isEmpty { return false }
+        if left.contains(right) || right.contains(left) { return true }
+        let leftTokens = Set(left.split(separator: " ").map(String.init))
+        let rightTokens = Set(right.split(separator: " ").map(String.init))
+        let union = leftTokens.union(rightTokens)
+        if !union.isEmpty {
+            let jaccard = Double(leftTokens.intersection(rightTokens).count) / Double(union.count)
+            if jaccard >= 0.8 { return true }
+        }
+        return ratio(left, right) >= 0.8
+    }
+
     private static func tokenJaccard(_ lhs: String, _ rhs: String) -> Double {
         let left = Set(lhs.split(separator: " ").map(String.init))
         let right = Set(rhs.split(separator: " ").map(String.init))

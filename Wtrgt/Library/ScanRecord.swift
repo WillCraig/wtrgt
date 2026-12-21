@@ -45,6 +45,9 @@ enum ScanSchemaV1: VersionedSchema {
         var sourceRaw: String
         var statusRaw: String
         var failureMessage: String?
+        var failureRetryable: Bool?
+        var recognitionLanguage: String?
+        var recognitionWarning: String?
         var videoFileName: String?
         var thumbnailFileName: String?
         var durationSeconds: Double
@@ -60,6 +63,9 @@ enum ScanSchemaV1: VersionedSchema {
             sourceRaw: String,
             statusRaw: String,
             failureMessage: String? = nil,
+            failureRetryable: Bool? = nil,
+            recognitionLanguage: String? = nil,
+            recognitionWarning: String? = nil,
             videoFileName: String? = nil,
             thumbnailFileName: String? = nil,
             durationSeconds: Double = 0,
@@ -74,6 +80,9 @@ enum ScanSchemaV1: VersionedSchema {
             self.sourceRaw = sourceRaw
             self.statusRaw = statusRaw
             self.failureMessage = failureMessage
+            self.failureRetryable = failureRetryable
+            self.recognitionLanguage = recognitionLanguage
+            self.recognitionWarning = recognitionWarning
             self.videoFileName = videoFileName
             self.thumbnailFileName = thumbnailFileName
             self.durationSeconds = durationSeconds
@@ -82,6 +91,8 @@ enum ScanSchemaV1: VersionedSchema {
 
         var source: ScanSource { ScanSource(rawValue: sourceRaw) ?? .files }
         var status: ScanStatus { ScanStatus(rawValue: statusRaw) ?? .failed }
+        /// Failures default to retryable; permanent errors set this to false.
+        var canRetry: Bool { failureRetryable ?? true }
     }
 }
 
@@ -98,6 +109,15 @@ enum ScanMigrationPlan: SchemaMigrationPlan {
 }
 
 enum ScanFiles {
+    /// Computes the scans root without creating it.
+    static func scansRootURL() -> URL {
+        let base = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("Scans", isDirectory: true)
+    }
+
     static func scansRoot() throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,
@@ -111,12 +131,28 @@ enum ScanFiles {
         return root
     }
 
+    static let smallThumbnailName = "thumbnail-small.jpg"
+
     static func folder(for id: UUID) throws -> URL {
         let directory = try scansRoot()
             .appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try excludeFromBackup(directory)
         return directory
+    }
+
+    /// Resolves a scan folder without creating it. Read paths and write-back
+    /// after a long read use this so a deleted scan's folder is never rebuilt.
+    static func existingFolder(for id: UUID) -> URL? {
+        let directory = scansRootURL().appendingPathComponent(id.uuidString, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return nil }
+        return directory
+    }
+
+    static func existingFile(_ name: String, id: UUID) -> URL? {
+        existingFolder(for: id)?.appendingPathComponent(name)
     }
 
     static func excludeScansDirectoryFromBackup() {
@@ -145,11 +181,11 @@ enum ScanFiles {
     }
 
     static func remove(id: UUID) {
-        guard let directory = try? folder(for: id) else { return }
+        guard let directory = existingFolder(for: id) else { return }
         try? FileManager.default.removeItem(at: directory)
     }
 
-    static func jpegData(from image: CGImage) -> Data? {
+    static func jpegData(from image: CGImage, quality: Double = 0.72) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
             data,
@@ -157,10 +193,25 @@ enum ScanFiles {
             1,
             nil
         ) else { return nil }
-        let properties = [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary
+        let properties = [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
         CGImageDestinationAddImage(destination, image, properties)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
+    }
+
+    /// Downsamples a stored JPEG for the library row without decoding it at full size.
+    static func downsampledJPEG(from url: URL, maxPixelSize: Int = 324) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            ] as CFDictionary
+        ) else { return nil }
+        return jpegData(from: image, quality: 0.72)
     }
 }
 

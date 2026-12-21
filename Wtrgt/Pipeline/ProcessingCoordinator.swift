@@ -61,18 +61,83 @@ final class ProcessingCoordinator {
                     defer { TemporaryRecordingCleanup.removeIfManagedVideo(url) }
                     return try ScanFiles.copyVideo(from: url, id: id)
                 }.value
-                record.videoFileName = "video.mov"
+                let identifier = id
+                let descriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
+                guard let current = try? context.fetch(descriptor).first, !current.isDeleted else {
+                    ScanFiles.remove(id: id)
+                    return
+                }
+                current.videoFileName = "video.mov"
                 try? context.save()
                 self.submitContinued(title: record.title)
                 self.scheduleFinish()
                 await self.run(id: id)
             } catch {
-                record.statusRaw = ScanStatus.failed.rawValue
-                record.failureMessage = error.localizedDescription
+                let identifier = id
+                let descriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
+                guard let current = try? context.fetch(descriptor).first, !current.isDeleted else { return }
+                current.statusRaw = ScanStatus.failed.rawValue
+                current.failureMessage = error.localizedDescription
+                current.failureRetryable = false
                 try? context.save()
                 Haptics.warning()
             }
         }
+    }
+
+    /// Stops an in-flight read for a scan that is being deleted. Files are
+    /// removed by the caller; this only cancels work and ends its activity.
+    func cancel(id: UUID) {
+        inFlight.removeValue(forKey: id)?.cancel()
+        lastActivityUpdate[id] = nil
+        Task { await endActivity(id: id, line: "Cancelled", finalFraction: nil) }
+    }
+
+    /// Restarts a failed read when the failure is one a retry can fix. The
+    /// copied video stays in place on failure, so no source file is needed.
+    @discardableResult
+    func retry(id: UUID) async -> Bool {
+        await restart(id: id, allowingReady: false)
+    }
+
+    /// Re-reads a finished scan with the current recognition language setting.
+    @discardableResult
+    func reprocess(id: UUID) async -> Bool {
+        await restart(id: id, allowingReady: true)
+    }
+
+    private func restart(id: UUID, allowingReady: Bool) async -> Bool {
+        guard let context = container?.mainContext else { return false }
+        let identifier = id
+        let descriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
+        guard let record = try? context.fetch(descriptor).first, !record.isDeleted else { return false }
+        switch record.status {
+        case .failed:
+            guard record.canRetry else { return false }
+        case .ready:
+            guard allowingReady else { return false }
+        case .processing:
+            return false
+        }
+        guard let video = ScanFiles.existingFile("video.mov", id: id),
+              FileManager.default.fileExists(atPath: video.path) else {
+            record.statusRaw = ScanStatus.failed.rawValue
+            record.failureMessage = "The video is no longer on this device."
+            record.failureRetryable = false
+            try? context.save()
+            return false
+        }
+        if let checkpoint = ScanFiles.existingFile("checkpoint.json", id: id) {
+            try? FileManager.default.removeItem(at: checkpoint)
+        }
+        record.statusRaw = ScanStatus.processing.rawValue
+        record.failureMessage = nil
+        record.failureRetryable = nil
+        record.recognitionWarning = nil
+        try? context.save()
+        SpotlightIndexer.index(record)
+        scheduleFinish()
+        return await run(id: id)
     }
 
     @discardableResult
@@ -93,10 +158,11 @@ final class ProcessingCoordinator {
         let descriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
         guard let record = try? context.fetch(descriptor).first else { return true }
         guard record.status == .processing else { return true }
-        guard let video = try? ScanFiles.file("video.mov", id: id),
+        guard let video = ScanFiles.existingFile("video.mov", id: id),
               FileManager.default.fileExists(atPath: video.path) else {
             record.statusRaw = ScanStatus.failed.rawValue
             record.failureMessage = "The video is no longer on this device."
+            record.failureRetryable = false
             try? context.save()
             return true
         }
@@ -106,7 +172,7 @@ final class ProcessingCoordinator {
             await endActivity(id: id, line: "Paused", finalFraction: nil)
             return false
         }
-        let checkpointURL = try? ScanFiles.file("checkpoint.json", id: id)
+        let checkpointURL = ScanFiles.existingFile("checkpoint.json", id: id)
         let checkpoint = checkpointURL.flatMap { url -> ScanCheckpoint? in
             guard let data = try? Data(contentsOf: url) else { return nil }
             return try? JSONDecoder().decode(ScanCheckpoint.self, from: data)
@@ -119,6 +185,8 @@ final class ProcessingCoordinator {
                 url: video,
                 cleanup: cleanup,
                 summarize: summarize,
+                recognitionLanguages: RecognitionLanguagePolicy.configuredLanguages,
+                automaticallyDetectsLanguage: RecognitionLanguagePolicy.isAutomatic,
                 checkpoint: checkpoint,
                 checkpointURL: checkpointURL
             ) { [weak self] fraction, line in
@@ -130,23 +198,40 @@ final class ProcessingCoordinator {
                 await endActivity(id: id, line: "Paused", finalFraction: nil)
                 return false
             }
-            record.title = draft.title
-            record.plainText = draft.plainText
-            record.summaryText = draft.summary
-            record.averageConfidence = draft.averageConfidence
-            record.durationSeconds = draft.duration
-            record.cleanedWithFoundationModel = draft.cleanedWithModel
-            record.statusRaw = ScanStatus.ready.rawValue
-            record.failureMessage = nil
-            if let jpeg = draft.thumbnailJPEG, let thumb = try? ScanFiles.file("thumbnail.jpg", id: id) {
+            // The scan may have been deleted while the read was running.
+            // Never write back, re-index, or recreate its folder after that.
+            let currentDescriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
+            guard let current = try? context.fetch(currentDescriptor).first,
+                  !current.isDeleted,
+                  current.status == .processing else {
+                await endActivity(id: id, line: "Cancelled", finalFraction: nil)
+                return false
+            }
+            current.title = draft.title
+            current.plainText = draft.plainText
+            current.summaryText = draft.summary
+            current.averageConfidence = draft.averageConfidence
+            current.durationSeconds = draft.duration
+            current.cleanedWithFoundationModel = draft.cleanedWithModel
+            current.recognitionLanguage = draft.recognitionLanguage
+            current.recognitionWarning = draft.recognitionWarning
+            current.statusRaw = ScanStatus.ready.rawValue
+            current.failureMessage = nil
+            current.failureRetryable = nil
+            if let jpeg = draft.thumbnailJPEG,
+               let thumb = ScanFiles.existingFile("thumbnail.jpg", id: id) {
                 try? jpeg.write(to: thumb, options: .atomic)
-                record.thumbnailFileName = "thumbnail.jpg"
+                current.thumbnailFileName = "thumbnail.jpg"
+                if let small = ScanFiles.downsampledJPEG(from: thumb),
+                   let smallURL = ScanFiles.existingFile(ScanFiles.smallThumbnailName, id: id) {
+                    try? small.write(to: smallURL, options: .atomic)
+                }
             }
             if let checkpointURL {
                 try? FileManager.default.removeItem(at: checkpointURL)
             }
             try? context.save()
-            SpotlightIndexer.index(record)
+            SpotlightIndexer.index(current)
             await endActivity(id: id, line: "Text is ready", finalFraction: 1)
             Haptics.success()
             return true
@@ -154,13 +239,31 @@ final class ProcessingCoordinator {
             await endActivity(id: id, line: "Paused", finalFraction: nil)
             return false
         } catch {
-            record.statusRaw = ScanStatus.failed.rawValue
-            record.failureMessage = error.localizedDescription
+            let currentDescriptor = FetchDescriptor<ScanRecord>(predicate: #Predicate { $0.id == identifier })
+            guard let current = try? context.fetch(currentDescriptor).first,
+                  !current.isDeleted,
+                  current.status == .processing else {
+                await endActivity(id: id, line: "Cancelled", finalFraction: nil)
+                return false
+            }
+            current.statusRaw = ScanStatus.failed.rawValue
+            current.failureMessage = error.localizedDescription
+            current.failureRetryable = ProcessingCoordinator.isRetryable(error)
             try? context.save()
             await endActivity(id: id, line: "Could not read the video", finalFraction: nil)
             Haptics.warning()
             return true
         }
+    }
+
+    private static func isRetryable(_ error: Error) -> Bool {
+        if let sampler = error as? SamplerError {
+            switch sampler {
+            case .noVideo, .unreadable:
+                return false
+            }
+        }
+        return true
     }
 
     private func report(id: UUID, fraction: Double, line: String) {
