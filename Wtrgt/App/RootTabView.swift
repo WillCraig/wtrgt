@@ -1,4 +1,5 @@
 import CoreSpotlight
+import SwiftData
 import SwiftUI
 import WtrgtKit
 

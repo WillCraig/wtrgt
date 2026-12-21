@@ -57,14 +57,17 @@ struct CaptureView: View {
     }
 
     /// Active fold/division bands reported by the system on foldable devices.
-    /// Empty on normal iPhones and on systems before the API exists.
+    /// Empty on normal iPhones and on systems before the API exists. The
+    /// compile-time guard keeps Xcode 26 / iOS 26 SDK builds working.
     private static func foldRegions(in proxy: GeometryProxy) -> [CGRect] {
+        #if swift(>=6.4)
         if #available(iOS 27.1, *) {
             return proxy.reservedRegions(kind: .division)
                 .filter(\.isActive)
                 .map(\.frame)
                 .filter { $0.width > 0 && $0.height > 0 }
         }
+        #endif
         return []
     }
 
