@@ -51,7 +51,7 @@ Signing uses team `R956U7L6NL` and automatic signing. Continuous integration ove
 xcodebuild \
   -project Wtrgt.xcodeproj \
   -scheme Wtrgt \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination 'platform=iOS Simulator,id=7F4CD5FE-C0FB-4FD0-9E0D-B1385C73016A' \
   -derivedDataPath /tmp/wtrgt-dd \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
@@ -76,7 +76,7 @@ Before building in Xcode, run `bun scripts/version.ts --emit-xcconfig` so `MARKE
 Workflows use GitHub-hosted runners only.
 
 - `ubuntu-latest` installs Swift 6.2.3 and runs `swift test` in `WtrgtCore`. It also rejects `URLSession`, `NWConnection`, and `import Network` under the app, kit, widget, and package sources.
-- `macos-latest` runs the package tests and `xcodebuild build test` against an available iPhone simulator, preferring the name iPhone 17. It does not use a self-hosted runner or the Xcode 27 image.
+- `macos-latest` runs the package tests and `xcodebuild build test` against the standard Will Standard iPhone 17 Pro Max simulator when available (deterministic iPhone fallback otherwise). It does not use a self-hosted runner or the Xcode 27 image.
 
 ## Layout
 

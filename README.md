@@ -135,7 +135,7 @@ Build the app and run the UI tests:
 xcodebuild \
   -project Wtrgt.xcodeproj \
   -scheme Wtrgt \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination 'platform=iOS Simulator,id=7F4CD5FE-C0FB-4FD0-9E0D-B1385C73016A' \
   -derivedDataPath /tmp/wtrgt-dd \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
