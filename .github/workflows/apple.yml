@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           xcrun simctl list devices available -j > /tmp/devices.json
           python3 - <<'PY'
-          import json, os, subprocess, sys
+          import json, os, re, subprocess, sys
           data = json.load(open("/tmp/devices.json"))
           devices = []
           for runtime, items in data.get("devices", {}).items():
@@ -48,9 +48,33 @@ jobs:
                   continue
               for item in items:
                   if item.get("isAvailable"):
-                      devices.append(item)
-          preferred = [item for item in devices if item.get("name") == "iPhone 17"]
-          choice = preferred[0] if preferred else (devices[0] if devices else None)
+                      devices.append({**item, "runtime": runtime})
+          # Preference order: standard pair first (by UDID), then the standard
+          # names, then a deterministic iPhone fallback on the newest runtime.
+          standard = [
+              ("7F4CD5FE-C0FB-4FD0-9E0D-B1385C73016A", "Will Standard iPhone 17 Pro Max"),
+              ("91222C43-89A8-4715-BF0E-808724E5EFD5", "Will Standard iPad Air 4"),
+          ]
+          choice = None
+          for udid, name in standard:
+              choice = next((item for item in devices if item.get("udid") == udid), None)
+              if choice is not None:
+                  break
+          if choice is None:
+              for udid, name in standard:
+                  choice = next((item for item in devices if item.get("name") == name), None)
+                  if choice is not None:
+                      break
+          if choice is None:
+              def sort_key(item):
+                  match = re.search(r"iOS-(\d+)-(\d+)", item.get("runtime", ""))
+                  version = tuple(map(int, match.groups())) if match else (-1, -1)
+                  return (-version[0], -version[1], item.get("name", ""), item.get("udid", ""))
+              iphones = sorted(
+                  (item for item in devices if "iPhone" in item.get("name", "")),
+                  key=sort_key,
+              )
+              choice = iphones[0] if iphones else None
           if choice is None:
               sys.exit("No iPhone simulator is available.")
           udid = choice["udid"]
